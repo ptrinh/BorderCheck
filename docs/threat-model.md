@@ -306,9 +306,9 @@ the documented "path, kind, last 4":
 
 1. **CI can sign anything; push = fleet-wide code execution.** `BORDERCHECK_SIGNING_KEY` is a repo secret usable
    by any tag or branch workflow; no branch, tag or environment protection is configured.
-   *Being fixed (v0.5.17–v0.5.18):* a new key, kept in touchenv on the maintainer's Mac, signs SHA256SUMS there
-   (`sign-macos-release.sh`); v0.5.17 trusts it and the previous key, v0.5.18 is the first release signed with it
-   and trusts it alone, after which the repo secret is deleted. Rulesets now forbid deleting or moving `v*` tags
+   *Fixed (v0.5.17–v0.5.27):* a new key, kept in touchenv on the maintainer's Mac, signs SHA256SUMS there
+   (`sign-macos-release.sh`). v0.5.17 to v0.5.26 trusted it and the workflow's key; v0.5.27 trusts it alone. The
+   repo secret was deleted on 2026-12-01 and the workflow no longer signs: it only checks what the draft holds. Rulesets now forbid deleting or moving `v*` tags
    and force-pushing or deleting `main` (the repository admin can bypass).
    *Recommend:* move signing off CI: sign SHA256SUMS on the maintainer's machine (the macOS signing already
    runs there, `sign-macos-release.sh`) with the key behind a hardware key or Touch ID (touchenv), and have CI

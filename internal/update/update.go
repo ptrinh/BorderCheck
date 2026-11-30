@@ -36,10 +36,11 @@ import (
 // another key for a fork.
 const OfficialKey = "5HtcE21ff8OvmWFHZxz6zdCXXlCnNWLqxz5n7hcVAkw="
 
-// PreviousKey signed releases up to v0.5.17 from the release workflow. It is
-// still trusted for one release, so installed copies can move to a release
-// signed with OfficialKey; the release after that trusts OfficialKey only.
-const PreviousKey = "Q5Mw8yJQUgKSEtPNBVNnEP7HiSvhwT2y9Te4mEPOlcs="
+// PreviousKey is a key trusted beside OfficialKey for one release while the
+// release key changes, so installed copies can follow; otherwise empty. (The
+// release workflow's own key, which signed up to v0.5.17, was trusted from
+// v0.5.17 to v0.5.26 and no longer exists.)
+const PreviousKey = ""
 
 // Source is where releases come from.
 type Source struct {

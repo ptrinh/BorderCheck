@@ -6,8 +6,9 @@ on:
 # Order matters: build → code-sign and notarize the macOS binaries → only then
 # compute and sign SHA256SUMS (a code signature changes the file) → publish.
 #
+# SHA256SUMS is signed on the maintainer's Mac, never here: no signing key is a repo secret.
+#
 # Repo secrets:
-#   BORDERCHECK_SIGNING_KEY       required. ed25519 key from `go run ./scripts/sign -keygen`; signs SHA256SUMS.
 #   MACOS_CERTIFICATE_P12         optional. base64 of a .p12 holding the "Developer ID Application" certificate and its key.
 #   MACOS_CERTIFICATE_PASSWORD    the .p12's password.
 #   MACOS_SIGNING_IDENTITY        optional. e.g. "Developer ID Application: Sample Ltd (ABCDE12345)"; found in the .p12 when empty.
@@ -283,14 +284,13 @@ jobs:
             echo "## SHA256SUMS: signed on the maintainer's Mac (taken from the draft release)" >>"$GITHUB_STEP_SUMMARY"
           fi
       # SHA256SUMS.sig is what installed copies and the install scripts trust.
-      # It is made on the maintainer's Mac; signing here, with the repo secret,
-      # is only for releases up to v0.5.17 (the previous key), and the secret is
-      # then deleted.
-      - name: Write and sign SHA256SUMS
+      # It is made on the maintainer's Mac (scripts/sign-macos-release.sh) and
+      # taken from the draft release: the signing key is never here.
+      - name: SHA256SUMS must come signed from the draft release
         if: env.SIGNED_LOCALLY != 'yes'
-        run: test -n "$BORDERCHECK_SIGNING_KEY" && scripts/sums.sh && test -s dist/SHA256SUMS.sig
-        env:
-          BORDERCHECK_SIGNING_KEY: ${{ secrets.BORDERCHECK_SIGNING_KEY }}
+        run: |
+          echo "::error::no signed SHA256SUMS in the draft release: run scripts/sign-macos-release.sh with BORDERCHECK_SIGNING_KEY before pushing the tag"
+          exit 1
       # Fails unless SHA256SUMS is signed by a key this commit's bordercheck
       # trusts and every file matches it: such a release would be refused by
       # every installed copy and installer.

@@ -38,7 +38,7 @@ $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest is very slow with t
 # Keep equal to OfficialKey and PreviousKey in internal/update/update.go (a test
 # checks). $PreviousKey is trusted for one release while the key changes; then ''.
 $OfficialKey = '5HtcE21ff8OvmWFHZxz6zdCXXlCnNWLqxz5n7hcVAkw='
-$PreviousKey = 'Q5Mw8yJQUgKSEtPNBVNnEP7HiSvhwT2y9Te4mEPOlcs='
+$PreviousKey = ''
 
 function Say([string]$msg) { Write-Host "bordercheck-install: $msg" }
 # Throw rather than exit: run as a script block, exit would close the user's window.

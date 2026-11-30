@@ -35,7 +35,7 @@ set -eu
 # Keep equal to OfficialKey and PreviousKey in internal/update/update.go (a test
 # checks). PREVIOUS_KEY is trusted for one release while the key changes; then ''.
 OFFICIAL_KEY='5HtcE21ff8OvmWFHZxz6zdCXXlCnNWLqxz5n7hcVAkw='
-PREVIOUS_KEY='Q5Mw8yJQUgKSEtPNBVNnEP7HiSvhwT2y9Te4mEPOlcs='
+PREVIOUS_KEY=''
 # The Developer ID team that signs the official macOS binaries.
 OFFICIAL_TEAM='84T567KMYD'
 
