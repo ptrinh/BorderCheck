@@ -59,7 +59,7 @@ const usage = `Usage:
   bordercheck waiver list                            those requests and IT's decisions
   bordercheck verify SHA256SUMS SHA256SUMS.sig [file...]
                                                      check downloaded release files against the signed checksums
-  bordercheck warp-key                               macOS: open the Cloudflare certificate's key to browsers (asks for an admin password once)
+  bordercheck warp-key                               macOS: stop browsers asking for an admin password (asks for it once)
   bordercheck -list | -print-policy | -version
   bordercheck help                                   the commands in plain words
 
@@ -88,8 +88,8 @@ Everyday
   bordercheck send -force        check now and send a fresh report to your organisation
   bordercheck update             get the newest policy and the newest version now
   bordercheck notifications      macOS: let BorderCheck show notifications under its own name
-  bordercheck warp-key           macOS: stop browsers asking for an administrator password each time they use
-                                 this computer's Cloudflare certificate (asks for that password once)
+  bordercheck warp-key           macOS: stop browsers asking for an administrator password each time they
+                                 identify this computer to a work application (asks for that password once)
   bordercheck uninstall          remove BorderCheck from this computer (stops the reports too)
 
 Secrets that are not sensitive

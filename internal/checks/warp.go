@@ -247,10 +247,10 @@ func evalWarp(f warpFacts, p policy.Warp, goos string) check.Result {
 			"mode: "+f.Mode)
 	case p.PostureOnly && f.Key.Asks && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyAsks"), msg.Text{msg.P(warpFixes[osKey]["key"])},
-			"System keychain: the certificate's private key is not open to all applications")
+			"bordercheck warp-key has not been run on this computer")
 	case p.PostureOnly && f.Key.Stale && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyStale"), msg.Text{msg.P("warp.fix.mac.keyStale")},
-			"System keychain: the certificate key's access settings are out of date")
+			"bordercheck warp-key needs to be run again on this computer")
 	}
 	ok := msg.Text{msg.P("warp.ok", "team", team)}
 	if f.Org == "" {

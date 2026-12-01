@@ -26,7 +26,7 @@ var warpKeyJS string
 // item's access without one. The script travels as an argument, never as a
 // file another process could swap.
 const warpKeyAppleScript = `on run argv
-do shell script "/bin/launchctl asuser " & (item 1 of argv) & " /usr/bin/osascript -l JavaScript -e " & quoted form of (item 2 of argv) & " 2>&1" with prompt "BorderCheck: let browsers use this computer's Cloudflare certificate without asking for a password each time." with administrator privileges
+do shell script "/bin/launchctl asuser " & (item 1 of argv) & " /usr/bin/osascript -l JavaScript -e " & quoted form of (item 2 of argv) & " 2>&1" with prompt "BorderCheck: stop browsers asking for a password each time they identify this computer." with administrator privileges
 end run`
 
 // runWarpKey is "bordercheck warp-key": the one command that changes
@@ -48,7 +48,7 @@ func runWarpKey(args []string) int {
 	}
 	ctx := context.Background()
 	if k := checks.WarpKeyState(ctx); !k.Asks && !k.Stale {
-		fmt.Println("Nothing to do: the access settings of this computer's Cloudflare certificate key are already right (or there is no such key).")
+		fmt.Println("Nothing to do: browsers are not asked for a password on this computer (or the Cloudflare One client is not set up yet).")
 		return 0
 	}
 	fmt.Println("macOS will ask for an administrator's name and password, once.")
@@ -63,11 +63,11 @@ func runWarpKey(args []string) int {
 		return fail(fmt.Errorf("warp-key: %s", res))
 	}
 	if k := checks.WarpKeyState(ctx); k.Asks {
-		return fail(fmt.Errorf("warp-key: the key is still closed to browsers (%s); do it by hand in Keychain Access: System > Certificates > the certificate named with a device ID > Imported Private Key > Access Control > Allow all applications to access this item", res))
+		return fail(fmt.Errorf("warp-key: browsers will still be asked (%s); tell IT", res))
 	} else if k.Stale {
-		return fail(fmt.Errorf("warp-key: browsers can use the key, but its access settings could not be brought up to date (%s); tell IT", res))
+		return fail(fmt.Errorf("warp-key: could not finish (%s); tell IT", res))
 	}
-	fmt.Println("Done: browsers can use this computer's Cloudflare certificate without a password.")
-	fmt.Println("Quit your browser completely (Cmd+Q) and open it again; it will only ask you to choose the certificate.")
+	fmt.Println("Done: browsers will no longer ask for a password to identify this computer.")
+	fmt.Println("Quit your browser completely (Cmd+Q) and open it again.")
 	return 0
 }

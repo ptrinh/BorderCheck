@@ -47,14 +47,14 @@ const mtlsHost = (env: Env) => (/^[a-z0-9.-]{1,253}$/.test(env.BLOCKED_MTLS_HOST
 // seesCert: this request came in on the hostname where browsers present the certificate.
 const seesCert = (req: Request, env: Env) => !!mtlsHost(env) && new URL(req.url).hostname === mtlsHost(env);
 
-// macKeychain: Cloudflare's client puts the device certificate in the macOS
-// System keychain, where a browser needs an administrator's name and password
-// every time it uses the key, with no "Always Allow". Opening the key to all
-// applications, once, ends that. Folded: only Mac users with the prompt need it.
+// macKeychain: on a Mac, in Posture only mode, a browser asks for an
+// administrator's name and password every time it identifies the computer,
+// until `bordercheck warp-key` has been run once. Folded: only Mac users with
+// the prompt need it.
 const macKeychain = (L: I18n) =>
-  html`<details class="alt"><summary>${L.t("mac.summary")}</summary><div><p class="muted small">${L.t("mac.lead")}</p><p class="muted small">${L.t("mac.cmd")}</p><ol class="steps">${(["mac.s1", "mac.s2", "mac.s3", "mac.s4", "mac.s5", "mac.s6"] as const).map(
+  html`<details class="alt"><summary>${L.t("mac.summary")}</summary><div><p class="muted small">${L.t("mac.lead")}</p><ol class="steps">${(["mac.s1", "mac.s2", "mac.s3", "mac.s4"] as const).map(
     (k) => html`<li><span>${L.t(k)}</span></li>`,
-  )}</ol><img class="shot" src="/img/keychain-key.webp" width="1068" height="777" loading="lazy" alt="${L.s("mac.imgAlt")}"><p class="muted small">${L.t("mac.cancelled")}</p></div></details>`;
+  )}</ol><p class="muted small">${L.t("mac.cancelled")}</p></div></details>`;
 
 export function blockedPage(req: Request, env: Env, L: I18n): Response {
   if (!env.POSTURE_ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return json({ error: "not found" }, 404);

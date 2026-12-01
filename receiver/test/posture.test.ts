@@ -251,15 +251,11 @@ describe("/blocked: where an Access application sends a refused person", () => {
     expect(en).toContain("This device does not yet qualify for access");
   });
 
-  it("carries the folded Mac instructions for the keychain password prompt", async () => {
+  it("carries the folded Mac instructions: the command, never the keychain", async () => {
     const t = await (await call(new Request(`${BASE}/blocked`, { headers: { cookie: "bc_lang=vi" } }), { ...env, ...E })).text();
     expect(t).toContain("<details");
-    expect(t).toContain("Imported Private Key");
-    expect(t).toContain("Allow all applications to access this item");
-    expect(t).toContain('src="/img/keychain-key.webp"');
-    const img = await call(new Request(`${BASE}/img/keychain-key.webp`), { ...env, ...E });
-    expect(img.headers.get("content-type")).toBe("image/webp");
-    expect(new TextDecoder().decode((await img.arrayBuffer()).slice(0, 4))).toBe("RIFF");
+    expect(t).toContain("bordercheck warp-key");
+    expect(t).not.toMatch(/Keychain|Private Key|keychain-key/);
   });
 
   it("only answers GET", async () => {

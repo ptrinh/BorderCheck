@@ -80,24 +80,17 @@ the person to ask IT.
 
 ## macOS: the browser keeps asking for an administrator password
 
-In Posture only mode the client keeps this computer's certificate in the System keychain, and its private key is
-open to the client only. A browser that presents the certificate to an Access application is then asked for an
-administrator's name and password every time ("wants to use the System keychain"), with no "Always Allow".
-
-Run this once:
+On a Mac, a browser that opens a work application behind Cloudflare Access is asked for an administrator's name
+and password every time, with no "Always Allow". Run this once:
 
 ```sh
+bordercheck update
 bordercheck warp-key
 ```
 
-macOS asks for an administrator's name and password, once. The command then lets browsers use the key without
-asking. It touches only the private key of certificates issued by Cloudflare and named like a device ID, and is
-the one BorderCheck command that changes something outside BorderCheck's own files. Afterwards quit the browser
-completely (Cmd+Q) and open it again: it only asks you to choose the certificate.
+macOS asks for an administrator's name and password, once. Afterwards quit the browser completely (Cmd+Q) and
+open it again: it only asks you to choose the certificate. It is the one BorderCheck command that changes
+something outside BorderCheck's own files. No administrator password on the computer: ask IT to run it.
 
-If the command cannot be used, the same can be done by hand in Keychain Access: System > Certificates > the
-certificate named with a long device ID > *Imported Private Key* > Access Control > *Allow all applications to
-access this item*. Run the command when you can afterwards.
-
-The `warp` check reports a low warning until this is done, and again when the client issues a new certificate
-(a new enrollment) or when the key's access settings need the command run once more after an update.
+The `warp` check reports a low warning until this is done, and again when the command needs running once more
+(after a new enrollment of the client, or after an update of BorderCheck says so).

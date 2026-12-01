@@ -729,8 +729,8 @@ var Catalog = map[string]Entry{
 		"until it is on."),
 	"warp.cannotConnect":  s("The Cloudflare One client (WARP) is on but not connected (status {status}: {reason})."),
 	"warp.notPostureOnly": s("The Cloudflare One client (WARP) runs in {mode} mode, not Posture only."),
-	"warp.keyAsks": s("Browsers will ask for an administrator's name and password each time they use this " +
-		"computer's Cloudflare certificate: its private key in the System keychain is not open to applications."),
+	"warp.keyAsks": s("Browsers will ask for an administrator's name and password each time they identify this " +
+		"computer to an application, until [code]bordercheck warp-key[/code] has been run once."),
 	"warp.keyStale":    s("The access settings of this computer's Cloudflare certificate key are out of date."),
 	"warp.ok":          s("The Cloudflare One client (WARP) is signed in to {team} and connected."),
 	"warp.teamUnknown": s("The client did not say which team it is signed in to."),
@@ -756,10 +756,7 @@ var Catalog = map[string]Entry{
 	"warp.fix.cannotConnect": s("Open Cloudflare WARP to see the error. If it stays, send IT what it says: an error about the mTLS identity or the certificate is a setting of the organisation, not of this computer."),
 	"warp.fix.guide":         s("Step by step, with pictures: https://github.com/ptrinh/BorderCheck/blob/main/docs/warp.md (for you or your AI assistant)."),
 	"warp.fix.mac.key": s("Run [code]bordercheck warp-key[/code]: it asks for an administrator's name and password once. " +
-		"Or by hand, if the command cannot be used: open Keychain Access, choose System, " +
-		"open Certificates, click the arrow next to the certificate named with a long device ID, double-click " +
-		"Imported Private Key under it, and in Access Control choose Allow all applications to access " +
-		"this item, then Save Changes. Quit the browser completely and open it again."),
+		"Then quit the browser completely and open it again. No administrator password on this computer: ask IT to run it."),
 	"warp.fix.mac.keyStale": s("Run [code]bordercheck warp-key[/code] (BorderCheck 0.5.28 or later): it asks for an " +
 		"administrator's name and password once. Browsers keep working as before."),
 	"warp.fix.mode": s("There is nothing to set on this computer: the mode comes from your organisation once the client is signed in to its team, usually within a minute. If it stays, tell IT."),
