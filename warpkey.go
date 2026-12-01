@@ -51,7 +51,7 @@ func runWarpKey(args []string) int {
 	}
 	ctx := context.Background()
 	if k := checks.WarpKeyState(ctx); !k.Asks && !k.Exportable {
-		fmt.Println("Nothing to do: browsers can already use this computer's Cloudflare certificate key, and only the Cloudflare client can export it (or there is no such key).")
+		fmt.Println("Nothing to do: the access settings of this computer's Cloudflare certificate key are already right (or there is no such key).")
 		return 0
 	}
 	fmt.Println("macOS will ask for an administrator's name and password, once.")
@@ -68,9 +68,9 @@ func runWarpKey(args []string) int {
 	if k := checks.WarpKeyState(ctx); k.Asks {
 		return fail(fmt.Errorf("warp-key: the key is still closed to browsers (%s); do it by hand in Keychain Access: System > Certificates > the certificate named with a device ID > Imported Private Key > Access Control > Allow all applications to access this item", res))
 	} else if k.Exportable {
-		return fail(fmt.Errorf("warp-key: browsers can use the key, but every application can still export it (%s); tell IT", res))
+		return fail(fmt.Errorf("warp-key: browsers can use the key, but its access settings could not be brought up to date (%s); tell IT", res))
 	}
-	fmt.Println("Done: browsers can use this computer's Cloudflare certificate without a password, and only the Cloudflare client can export its key.")
+	fmt.Println("Done: browsers can use this computer's Cloudflare certificate without a password.")
 	fmt.Println("Quit your browser completely (Cmd+Q) and open it again; it will only ask you to choose the certificate.")
 	return 0
 }

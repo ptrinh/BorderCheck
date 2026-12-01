@@ -250,8 +250,8 @@ func evalWarp(f warpFacts, p policy.Warp, goos string) check.Result {
 		return warn(check.Low, msg.P("warp.keyAsks"), msg.Text{msg.P(warpFixes[osKey]["key"])},
 			"System keychain: the certificate's private key is not open to all applications")
 	case p.PostureOnly && f.Key.Exportable && goos == "darwin":
-		return warn(check.Low, msg.P("warp.keyExportable"), msg.Text{msg.P("warp.fix.mac.keyExport")},
-			"System keychain: every application may export the certificate's private key")
+		return warn(check.Low, msg.P("warp.keyStale"), msg.Text{msg.P("warp.fix.mac.keyStale")},
+			"System keychain: the certificate key's access settings are out of date")
 	}
 	ok := msg.Text{msg.P("warp.ok", "team", team)}
 	if f.Org == "" {

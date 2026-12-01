@@ -1,11 +1,6 @@
 // Run by "bordercheck warp-key" (macOS), as root inside the person's login
-// session. In the System keychain, for the private key of each certificate
-// issued by Cloudflare and named like a device ID: every application may use
-// the key (sign, decrypt…), so browsers stop asking for an administrator's
-// password, and only the Cloudflare One client may export it, so no other
-// program can copy this computer's identity elsewhere. It also repairs a key
-// left open for export by "Allow all applications to access this item" in
-// Keychain Access or by warp-key before v0.5.28. Nothing else is touched.
+// session: sets the access entries of the Cloudflare device certificate's
+// private key in the System keychain (see warpkey.go and docs/zero-trust.md).
 // Prints "keys N changed M", after "error: …" if any.
 ObjC.import('Foundation'); ObjC.import('Security');
 ObjC.bindFunction('SecKeychainItemCopyAccess', ['int', ['id', 'id*']]);
@@ -18,8 +13,7 @@ ObjC.bindFunction('SecACLSetContents', ['int', ['id', 'id', 'id', 'unsigned shor
 ObjC.bindFunction('SecACLCreateWithSimpleContents', ['int', ['id', 'id', 'id', 'unsigned short', 'id*']]);
 ObjC.bindFunction('SecTrustedApplicationCreateFromPath', ['int', ['char *', 'id*']]);
 const CLIENTS = ['/Applications/Cloudflare WARP.app/Contents/Resources/CloudflareWARP', '/Applications/Cloudflare One Client.app/Contents/Resources/CloudflareWARP'];
-// client: the Cloudflare One client as the one trusted application; none found:
-// no application at all, so macOS asks an administrator before any export.
+// client: the Cloudflare One client as the one trusted application, if installed.
 function client() {
   const list = $.NSMutableArray.alloc.init;
   for (const p of CLIENTS) { const app = Ref(); if ($.SecTrustedApplicationCreateFromPath(p, app) === 0) { list.addObject(app[0]); break; } }
@@ -56,8 +50,7 @@ function run() {
       if ($.SecACLCopyContents(acl, apps, desc, prompt) !== 0) continue;
       const any = !(apps[0] && apps[0].count !== undefined);
       if (hasSign && hasExport) {
-        // One entry for both: give use (sign, decrypt…) to any application in an
-        // entry of its own, and leave export in this one, for the client only.
+        // One entry for both: split it in two.
         const use = Ref();
         s = $.SecACLCreateWithSimpleContents(access[0], $(), desc[0], prompt[0], use);
         if (s === 0) s = $.SecACLUpdateAuthorizations(use[0], $(auths.filter((a) => !isExport(a))));
@@ -65,16 +58,15 @@ function run() {
         const keep = any ? client() : apps[0];
         s = $.SecACLSetContents(acl, keep, desc[0], prompt[0]);
         if (s === 0) s = $.SecACLUpdateAuthorizations(acl, $(auths.filter(isExport)));
-        if (s !== 0) { errs.push('export ' + s); continue; }
+        if (s !== 0) { errs.push('keep ' + s); continue; }
         touch = true;
       } else if (hasSign && !any) {
         s = $.SecACLSetContents(acl, $(), desc[0], prompt[0]);
         if (s !== 0) { errs.push('acl ' + s); continue; }
         touch = true;
       } else if (hasExport && any) {
-        // Export on its own, open to every application: back to the client only.
         s = $.SecACLSetContents(acl, client(), desc[0], prompt[0]);
-        if (s !== 0) { errs.push('export ' + s); continue; }
+        if (s !== 0) { errs.push('keep ' + s); continue; }
         touch = true;
       }
     }

@@ -90,21 +90,14 @@ Run this once:
 bordercheck warp-key
 ```
 
-macOS asks for an administrator's name and password, once. The command then lets every application **use**
-the key (sign with it), so browsers stop asking, and leaves **export** of the key to the Cloudflare client alone.
-It touches only the private key of certificates issued by Cloudflare and named like a device ID, and is the one
-BorderCheck command that changes something outside BorderCheck's own files. Afterwards quit the browser
+macOS asks for an administrator's name and password, once. The command then lets browsers use the key without
+asking. It touches only the private key of certificates issued by Cloudflare and named like a device ID, and is
+the one BorderCheck command that changes something outside BorderCheck's own files. Afterwards quit the browser
 completely (Cmd+Q) and open it again: it only asks you to choose the certificate.
 
-Prefer it to the same-looking change in Keychain Access (System > Certificates > the certificate named with a
-long device ID > *Imported Private Key* > Access Control > *Allow all applications to access this item*): that
-opens export as well, and any program run by the person can then copy the certificate with its key to another
-computer, which Cloudflare would take for this one. `bordercheck warp-key` before v0.5.28 did the same; run it
-again on v0.5.28 or later and it closes export without bringing the password prompt back.
+If the command cannot be used, the same can be done by hand in Keychain Access: System > Certificates > the
+certificate named with a long device ID > *Imported Private Key* > Access Control > *Allow all applications to
+access this item*. Run the command when you can afterwards.
 
-The `warp` check reports both states as a low warning: the key closed to browsers, and the key open for export. It comes back when the client issues a new
-certificate (a new enrollment).
-
-What this does not stop: a person with administrator rights on a computer can always open the key again and copy
-it. The certificate lives in software, not in the Secure Enclave, so it identifies an enrolled device to people
-who are not trying to cheat; it is not proof against the device's own administrator.
+The `warp` check reports a low warning until this is done, and again when the client issues a new certificate
+(a new enrollment) or when the key's access settings need the command run once more after an update.
