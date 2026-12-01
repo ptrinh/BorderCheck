@@ -179,22 +179,34 @@ const warpKeyDumpTail = `    entry 2:
         applications (0):
 `
 
-func TestWarpKeyAsks(t *testing.T) {
-	restricted := warpKeyDumpHead + "        applications (1):\n            0: /Applications/Cloudflare WARP.app/Contents/Resources/CloudflareWARP (OK)\n" + warpKeyDumpTail
-	open := warpKeyDumpHead + "        applications: <null>\n" + warpKeyDumpTail
-	if !warpKeyAsks(restricted) {
-		t.Error("a key that names applications for signing: browsers are asked")
+func TestWarpKeyState(t *testing.T) {
+	apps := "        applications (1):\n            0: /Applications/Cloudflare WARP.app/Contents/Resources/CloudflareWARP (OK)\n"
+	const anyApp = "        applications: <null>\n"
+	// As the client leaves it, and after "Allow all applications" (or warp-key before v0.5.28).
+	if k := warpKeyState(warpKeyDumpHead + apps + warpKeyDumpTail); !k.Asks || k.Exportable {
+		t.Errorf("the client's own restriction: browsers are asked, no export, got %+v", k)
 	}
-	if warpKeyAsks(open) || warpKeyAsks("") || warpKeyAsks(strings.ReplaceAll(restricted, "68WVV388M8", "OTHERTEAM1")[:0]) {
-		t.Error("a key open to all applications, or no key: nothing to say")
+	if k := warpKeyState(warpKeyDumpHead + anyApp + warpKeyDumpTail); k.Asks || !k.Exportable {
+		t.Errorf("one entry open to all: not asked, but exportable, got %+v", k)
+	}
+	// After warp-key: use for any application, export for the client only.
+	split := strings.Replace(warpKeyDumpHead, "authorizations (6): decrypt derive export_clear export_wrapped mac sign", "authorizations (2): export_clear export_wrapped", 1) + apps +
+		"    entry 9:\n        authorizations (4): decrypt derive mac sign\n        don't-require-password\n        description: Imported Private Key\n" + anyApp + warpKeyDumpTail
+	if k := warpKeyState(split); k.Asks || k.Exportable {
+		t.Errorf("split: nothing to say, got %+v", k)
+	}
+	if k := warpKeyState(""); k.Asks || k.Exportable {
+		t.Errorf("no key: nothing to say, got %+v", k)
 	}
 	f := parseWarp("Status update: Connected\n", warpRealReg, strings.Replace(warpRealSettings, "Mode: WarpWithDnsOverHttps", "Mode: PostureOnly", 1))
-	f.KeyAsks = true
 	p := policy.Warp{Team: "senprints", PostureOnly: true}
-	if r := evalWarp(f, p, "darwin"); r.Status != check.Warn || r.Severity != check.Low {
-		t.Errorf("macOS, key restricted: a low warning, got %v %v", r.Status, r.Severity)
-	}
-	if r := evalWarp(f, p, "windows"); r.Status != check.Pass {
-		t.Errorf("not macOS: no finding, got %v", r.Status)
+	for _, key := range []WarpKey{{Asks: true}, {Exportable: true}} {
+		f.Key = key
+		if r := evalWarp(f, p, "darwin"); r.Status != check.Warn || r.Severity != check.Low {
+			t.Errorf("macOS, %+v: a low warning, got %v %v", key, r.Status, r.Severity)
+		}
+		if r := evalWarp(f, p, "windows"); r.Status != check.Pass {
+			t.Errorf("not macOS: no finding, got %v", r.Status)
+		}
 	}
 }

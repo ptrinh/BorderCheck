@@ -731,6 +731,8 @@ var Catalog = map[string]Entry{
 	"warp.notPostureOnly": s("The Cloudflare One client (WARP) runs in {mode} mode, not Posture only."),
 	"warp.keyAsks": s("Browsers will ask for an administrator's name and password each time they use this " +
 		"computer's Cloudflare certificate: its private key in the System keychain is not open to applications."),
+	"warp.keyExportable": s("Any program on this computer can copy its Cloudflare certificate, with the private key, to " +
+		"another computer: in the System keychain the key is open to all applications for export, not only for use."),
 	"warp.ok":          s("The Cloudflare One client (WARP) is signed in to {team} and connected."),
 	"warp.teamUnknown": s("The client did not say which team it is signed in to."),
 	"warp.modeUnknown": s("The client did not say which mode it runs in."),
@@ -755,10 +757,15 @@ var Catalog = map[string]Entry{
 	"warp.fix.cannotConnect": s("Open Cloudflare WARP to see the error. If it stays, send IT what it says: an error about the mTLS identity or the certificate is a setting of the organisation, not of this computer."),
 	"warp.fix.guide":         s("Step by step, with pictures: https://github.com/ptrinh/BorderCheck/blob/main/docs/warp.md (for you or your AI assistant)."),
 	"warp.fix.mac.key": s("Run [code]bordercheck warp-key[/code]: it asks for an administrator's name and password once. " +
-		"Or by hand: open Keychain Access, choose System, " +
+		"By hand, if the command cannot be used (this also lets every application export the key; run the command " +
+		"afterwards when you can): open Keychain Access, choose System, " +
 		"open Certificates, click the arrow next to the certificate named with a long device ID, double-click " +
 		"Imported Private Key under it, and in Access Control choose Allow all applications to access " +
 		"this item, then Save Changes. Quit the browser completely and open it again."),
+	"warp.fix.mac.keyExport": s("Run [code]bordercheck warp-key[/code] (BorderCheck 0.5.28 or later): it asks for an " +
+		"administrator's name and password once, keeps the key usable by browsers and gives export back to the " +
+		"Cloudflare client only. This is the state \"Allow all applications to access this item\" in Keychain " +
+		"Access, or warp-key before 0.5.28, left."),
 	"warp.fix.mode": s("There is nothing to set on this computer: the mode comes from your organisation once the client is signed in to its team, usually within a minute. If it stays, tell IT."),
 
 	// ---- secrets: likely sample keys (checks.secrets.sample_rules) ----

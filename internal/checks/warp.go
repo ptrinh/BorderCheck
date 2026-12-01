@@ -34,11 +34,13 @@ type warpFacts struct {
 	Status     string // the status as the client says it, for evidence
 	Reason     string // why it is not connected, as the client says it
 	Mode       string // the service mode as the client says it (PostureOnly, WarpWithDnsOverHttps…); "" when not said
-	// KeyAsks: macOS, Posture only mode. The client keeps the device
-	// certificate's private key in the System keychain; unless the key is open
-	// to all applications, a browser asks for an administrator's name and
-	// password every time it uses it. False also when it could not be told.
-	KeyAsks bool
+	// Key: macOS, Posture only mode. The client keeps the device certificate's
+	// private key in the System keychain. Unless every application may sign
+	// with it, a browser asks for an administrator's name and password every
+	// time (Asks); if every application may also export it, any program can
+	// copy this computer's identity to another one (Exportable). Both false
+	// also when it could not be told.
+	Key WarpKey
 }
 
 func warp(p policy.Warp) func(context.Context) check.Result {
@@ -84,40 +86,67 @@ func gatherWarp(ctx context.Context) warpFacts {
 	}
 	f := parseWarp(run("status"), run("registration", "show"), run("settings"))
 	if runtime.GOOS == "darwin" && strings.EqualFold(f.Mode, "PostureOnly") {
-		f.KeyAsks = WarpKeyAsks(ctx)
+		f.Key = WarpKeyState(ctx)
 	}
 	return f
 }
 
-// WarpKeyAsks reports whether, on this Mac, browsers are asked for an
-// administrator's password to use the client's certificate. It reads the
-// System keychain's access control lists only: no secrets, no prompt, nothing
-// changed.
-func WarpKeyAsks(ctx context.Context) bool {
+// WarpKey is what the System keychain says about the private key of the
+// client's certificate on this Mac.
+type WarpKey struct {
+	Asks       bool // no entry lets every application sign: browsers are asked for an administrator's password
+	Exportable bool // an entry lets every application export the key: any program could copy it to another computer
+}
+
+// WarpKeyState reads the System keychain's access control lists only: no
+// secrets, no prompt, nothing changed.
+func WarpKeyState(ctx context.Context) WarpKey {
 	out, _ := sysx.RunFor(ctx, 10*time.Second, "/usr/bin/security", "dump-keychain", "-a", "/Library/Keychains/System.keychain")
-	return warpKeyAsks(out)
+	return warpKeyState(out)
 }
 
 // warpKeyTeam is the partition the Cloudflare One client puts on its key (Cloudflare's Apple team).
 const warpKeyTeam = "teamid:68WVV388M8"
 
-var warpKeyAppsRe = regexp.MustCompile(`(?m)^\s*authorizations \(\d+\):.*\bsign\b.*\n(?:.*\n){0,2}?\s*applications(?: \((\d+)\))?:`)
+var (
+	warpKeyEntryRe = regexp.MustCompile(`(?m)^\s*entry \d+:\s*$`)
+	warpKeyAuthRe  = regexp.MustCompile(`(?m)^\s*authorizations \(\d+\):(.*)$`)
+	warpKeyAppsRe  = regexp.MustCompile(`(?m)^\s*applications(?: \((\d+)\))?:`)
+)
 
-// warpKeyAsks reads `security dump-keychain -a` of the System keychain: the
+// warpKeyState reads `security dump-keychain -a` of the System keychain. The
 // client's private key (class 0x00000010, marked with its team or listing the
-// client as an application) is restricted when the entry that allows signing
-// names applications; "applications: <null>" is any application. No such key,
-// or output it cannot read: false.
-func warpKeyAsks(dump string) bool {
+// client as an application) has access entries, each a set of authorizations
+// and the applications that hold them: "applications: <null>" is any
+// application, "applications (n):" a list. No such key, or output it cannot
+// read: nothing to say.
+func warpKeyState(dump string) WarpKey {
+	var k WarpKey
 	for _, item := range strings.Split(dump, "keychain: ")[1:] {
 		if !strings.Contains(item, "class: 0x00000010") || !(strings.Contains(item, warpKeyTeam) || strings.Contains(item, "CloudflareWARP")) {
 			continue
 		}
-		if m := warpKeyAppsRe.FindStringSubmatch(item); m != nil && m[1] != "" {
-			return true
+		signs, openSign := false, false
+		for _, entry := range warpKeyEntryRe.Split(item, -1)[1:] {
+			auth, apps := warpKeyAuthRe.FindStringSubmatch(entry), warpKeyAppsRe.FindStringSubmatch(entry)
+			if auth == nil || apps == nil {
+				continue
+			}
+			anyApp := apps[1] == ""
+			for _, a := range strings.Fields(auth[1]) {
+				switch {
+				case a == "sign":
+					signs, openSign = true, openSign || anyApp
+				case strings.HasPrefix(a, "export") && anyApp:
+					k.Exportable = true
+				}
+			}
+		}
+		if signs && !openSign {
+			k.Asks = true
 		}
 	}
-	return false
+	return k
 }
 
 var (
@@ -217,9 +246,12 @@ func evalWarp(f warpFacts, p policy.Warp, goos string) check.Result {
 	case p.PostureOnly && f.Mode != "" && !strings.EqualFold(f.Mode, "PostureOnly"):
 		return warn(check.Low, msg.P("warp.notPostureOnly", "mode", f.Mode), msg.Text{msg.P("warp.fix.mode")},
 			"mode: "+f.Mode)
-	case p.PostureOnly && f.KeyAsks && goos == "darwin":
+	case p.PostureOnly && f.Key.Asks && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyAsks"), msg.Text{msg.P(warpFixes[osKey]["key"])},
 			"System keychain: the certificate's private key is not open to all applications")
+	case p.PostureOnly && f.Key.Exportable && goos == "darwin":
+		return warn(check.Low, msg.P("warp.keyExportable"), msg.Text{msg.P("warp.fix.mac.keyExport")},
+			"System keychain: every application may export the certificate's private key")
 	}
 	ok := msg.Text{msg.P("warp.ok", "team", team)}
 	if f.Org == "" {
