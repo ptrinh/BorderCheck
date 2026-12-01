@@ -366,17 +366,10 @@ A device scores 0 though the person has BorderCheck:
 - **On a Mac the browser asks for an administrator's name and password again and again** ("wants to use the
   System keychain"). Cloudflare's client keeps the device certificate in the System keychain, and that prompt has
   no "Always Allow". Once per machine: `bordercheck warp-key` (v0.5.28 or later; it asks for an administrator's
-  password once, and the `warp` check warns, low, until it is done). By hand (see the note below), then the command afterwards: Keychain Access > System > Certificates > the certificate named by the
+  password once, and the `warp` check warns, low, until it is done). By hand, then the command afterwards when it can be used: Keychain Access > System > Certificates > the certificate named by the
   device ID > its *Imported Private Key* > Access Control > *Allow all applications to access this item* > Save
   Changes, then quit the browser and open it again. `/blocked` and `/test` carry these steps, folded. A person
   who pressed Cancel or Deny is sent no certificate prompt again until the browser is quit completely.
-- **For administrators: why the command and not Keychain Access.** *Allow all applications to access this item*
-  (and `warp-key` in v0.5.26 and v0.5.27) opens the key for export as well as for use: any program run by the
-  person can then copy the certificate with its key to another computer, which Cloudflare takes for this one.
-  From v0.5.28 the command lets every application sign with the key and leaves export to the Cloudflare client;
-  run again, it repairs a key left open, and the `warp` check warns (low, "access settings are out of date")
-  until it has. The texts people see do not say this. It does not stop a person with administrator rights on
-  the computer: the certificate lives in software, not in the Secure Enclave.
 - **`kubectl`, a CLI or another non-browser client gets a 302.** It cannot present the device certificate, so a
   policy that requires the posture rule refuses it. Leave the requirement off applications used that way
   (Rancher, `cloudflared` TCP/SSH, MCP servers), or give those clients their own policy.

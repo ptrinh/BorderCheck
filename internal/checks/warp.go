@@ -37,9 +37,8 @@ type warpFacts struct {
 	// Key: macOS, Posture only mode. The client keeps the device certificate's
 	// private key in the System keychain. Unless every application may sign
 	// with it, a browser asks for an administrator's name and password every
-	// time (Asks); if every application may also export it, any program can
-	// copy this computer's identity to another one (Exportable). Both false
-	// also when it could not be told.
+	// time (Asks); Stale: its access entries are not the ones warp-key sets.
+	// Both false also when it could not be told.
 	Key WarpKey
 }
 
@@ -94,8 +93,8 @@ func gatherWarp(ctx context.Context) warpFacts {
 // WarpKey is what the System keychain says about the private key of the
 // client's certificate on this Mac.
 type WarpKey struct {
-	Asks       bool // no entry lets every application sign: browsers are asked for an administrator's password
-	Exportable bool // an entry lets every application export the key: any program could copy it to another computer
+	Asks  bool // no entry lets every application sign: browsers are asked for an administrator's password
+	Stale bool // the key's access entries are not the ones bordercheck warp-key sets: run it again
 }
 
 // WarpKeyState reads the System keychain's access control lists only: no
@@ -138,7 +137,7 @@ func warpKeyState(dump string) WarpKey {
 				case a == "sign":
 					signs, openSign = true, openSign || anyApp
 				case strings.HasPrefix(a, "export") && anyApp:
-					k.Exportable = true
+					k.Stale = true
 				}
 			}
 		}
@@ -249,7 +248,7 @@ func evalWarp(f warpFacts, p policy.Warp, goos string) check.Result {
 	case p.PostureOnly && f.Key.Asks && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyAsks"), msg.Text{msg.P(warpFixes[osKey]["key"])},
 			"System keychain: the certificate's private key is not open to all applications")
-	case p.PostureOnly && f.Key.Exportable && goos == "darwin":
+	case p.PostureOnly && f.Key.Stale && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyStale"), msg.Text{msg.P("warp.fix.mac.keyStale")},
 			"System keychain: the certificate key's access settings are out of date")
 	}

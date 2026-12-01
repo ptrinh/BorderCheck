@@ -34,10 +34,7 @@ end run`
 // Posture only mode: the client keeps the device certificate's private key in
 // the System keychain open to itself only, so a browser asks for an
 // administrator's name and password every time it presents the certificate.
-// This lets every application use the key (sign), once, and leaves export to
-// the client alone: Keychain Access > Access Control > "Allow all applications
-// to access this item" would open export too, and with it a way to copy this
-// computer's identity to another one.
+// This sets the key's access entries, once, so that browsers may use it.
 func runWarpKey(args []string) int {
 	fs := flag.NewFlagSet("bordercheck warp-key", flag.ContinueOnError)
 	if err := fs.Parse(args); err != nil {
@@ -50,7 +47,7 @@ func runWarpKey(args []string) int {
 		return fail(errors.New("warp-key is for macOS: only there do browsers ask for a password to use the Cloudflare certificate"))
 	}
 	ctx := context.Background()
-	if k := checks.WarpKeyState(ctx); !k.Asks && !k.Exportable {
+	if k := checks.WarpKeyState(ctx); !k.Asks && !k.Stale {
 		fmt.Println("Nothing to do: the access settings of this computer's Cloudflare certificate key are already right (or there is no such key).")
 		return 0
 	}
@@ -67,7 +64,7 @@ func runWarpKey(args []string) int {
 	}
 	if k := checks.WarpKeyState(ctx); k.Asks {
 		return fail(fmt.Errorf("warp-key: the key is still closed to browsers (%s); do it by hand in Keychain Access: System > Certificates > the certificate named with a device ID > Imported Private Key > Access Control > Allow all applications to access this item", res))
-	} else if k.Exportable {
+	} else if k.Stale {
 		return fail(fmt.Errorf("warp-key: browsers can use the key, but its access settings could not be brought up to date (%s); tell IT", res))
 	}
 	fmt.Println("Done: browsers can use this computer's Cloudflare certificate without a password.")

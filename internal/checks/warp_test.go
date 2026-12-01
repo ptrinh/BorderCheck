@@ -183,24 +183,24 @@ func TestWarpKeyState(t *testing.T) {
 	apps := "        applications (1):\n            0: /Applications/Cloudflare WARP.app/Contents/Resources/CloudflareWARP (OK)\n"
 	const anyApp = "        applications: <null>\n"
 	// As the client leaves it, and after "Allow all applications" (or warp-key before v0.5.28).
-	if k := warpKeyState(warpKeyDumpHead + apps + warpKeyDumpTail); !k.Asks || k.Exportable {
-		t.Errorf("the client's own restriction: browsers are asked, no export, got %+v", k)
+	if k := warpKeyState(warpKeyDumpHead + apps + warpKeyDumpTail); !k.Asks || k.Stale {
+		t.Errorf("the client's own restriction: browsers are asked, not stale, got %+v", k)
 	}
-	if k := warpKeyState(warpKeyDumpHead + anyApp + warpKeyDumpTail); k.Asks || !k.Exportable {
-		t.Errorf("one entry open to all: not asked, but exportable, got %+v", k)
+	if k := warpKeyState(warpKeyDumpHead + anyApp + warpKeyDumpTail); k.Asks || !k.Stale {
+		t.Errorf("one entry open to all: not asked, but stale, got %+v", k)
 	}
-	// After warp-key: use for any application, export for the client only.
+	// After warp-key.
 	split := strings.Replace(warpKeyDumpHead, "authorizations (6): decrypt derive export_clear export_wrapped mac sign", "authorizations (2): export_clear export_wrapped", 1) + apps +
 		"    entry 9:\n        authorizations (4): decrypt derive mac sign\n        don't-require-password\n        description: Imported Private Key\n" + anyApp + warpKeyDumpTail
-	if k := warpKeyState(split); k.Asks || k.Exportable {
+	if k := warpKeyState(split); k.Asks || k.Stale {
 		t.Errorf("split: nothing to say, got %+v", k)
 	}
-	if k := warpKeyState(""); k.Asks || k.Exportable {
+	if k := warpKeyState(""); k.Asks || k.Stale {
 		t.Errorf("no key: nothing to say, got %+v", k)
 	}
 	f := parseWarp("Status update: Connected\n", warpRealReg, strings.Replace(warpRealSettings, "Mode: WarpWithDnsOverHttps", "Mode: PostureOnly", 1))
 	p := policy.Warp{Team: "senprints", PostureOnly: true}
-	for _, key := range []WarpKey{{Asks: true}, {Exportable: true}} {
+	for _, key := range []WarpKey{{Asks: true}, {Stale: true}} {
 		f.Key = key
 		if r := evalWarp(f, p, "darwin"); r.Status != check.Warn || r.Severity != check.Low {
 			t.Errorf("macOS, %+v: a low warning, got %v %v", key, r.Status, r.Severity)
