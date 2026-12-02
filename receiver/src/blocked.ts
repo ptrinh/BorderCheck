@@ -56,6 +56,12 @@ const macKeychain = (L: I18n) =>
     (k) => html`<li><span>${L.t(k)}</span></li>`,
   )}</ol><p class="muted small">${L.t("mac.cancelled")}</p></div></details>`;
 
+// hideIcon: for people who pass and would rather not see the client's icon.
+const hideIcon = (L: I18n) =>
+  html`<details class="alt"><summary>${L.t("hide.summary")}</summary><div>${(["hide.mac", "hide.macOld", "hide.win"] as const).map(
+    (k) => html`<p>${L.t(k)}</p>`,
+  )}<p class="muted small">${L.t("hide.note")}</p></div></details>`;
+
 export function blockedPage(req: Request, env: Env, L: I18n): Response {
   if (!env.POSTURE_ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return json({ error: "not found" }, 404);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -104,6 +110,6 @@ export async function passedPage(req: Request, env: Env, L: I18n, now = Date.now
   const body = html`<div class="blocked"><div class="status-mark s-pass">${GLYPH_OK}</div><p class="eyebrow">${L.t("blocked.eyebrow")}</p><h1>${L.t("passed.h1")}</h1>
 <p class="lead">${L.t("passed.lead", { email })}</p>
 ${cert?.state === "ok" ? html`<p class="muted small">${L.t("passed.device", { device: cert.device })}</p>` : ""}
-<p class="muted small">${L.t("passed.keep")}</p>${macKeychain(L)}</div>`;
+<p class="muted small">${L.t("passed.keep")}</p>${macKeychain(L)}${hideIcon(L)}</div>`;
   return page(layout(L, L.s("passed.title"), null, body));
 }
