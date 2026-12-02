@@ -451,7 +451,7 @@ function whereSection(L: I18n, m: { public_ip: string; geo: string; local_ips: s
 <p class="muted small">${L.t("where.mapNote")}</p></div>`;
 }
 
-function resultCard(L: I18n, r: Result, since: string | undefined, now: number): Html {
+export function resultCard(L: I18n, r: Result, since: string | undefined, now: number): Html {
   return html`<div class="result ${statusClass(r.status)}"><div class="head">${badge(L, r.status)} ${sev(L, r.severity)}
 <h3>${checkTitle(L, r.id, r.title)}</h3> <code class="muted">${r.id}</code>${infoPill(L, r)}${since ? html`<span class="since">${L.t("machine.since", { when: L.when(since) })}</span>` : ""}</div>
 ${waiverNote(L, r, now)}

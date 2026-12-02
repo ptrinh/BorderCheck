@@ -22,10 +22,12 @@
 // shown and used for nothing else. Unset: no button, no diagnosis.
 
 import { accessClaims } from "./auth";
-import type { Env } from "./env";
-import { html, layout, MARK, note, page } from "./html";
+import { resultCard } from "./dashboard";
+import { config, DAY, type Env } from "./env";
+import { type Html, html, layout, MARK, note, page } from "./html";
 import type { I18n } from "./i18n";
 import { json } from "./ingest";
+import { parseReport, type Result, statusRank } from "./report";
 import { GLYPH_OK } from "./selfreport";
 
 export type Cert = { state: "none" } | { state: "rejected"; why: string } | { state: "ok"; device: string };
@@ -62,7 +64,47 @@ const hideIcon = (L: I18n) =>
     (k) => html`<p>${L.t(k)}</p>`,
   )}<p class="muted small">${L.t("hide.note")}</p></div></details>`;
 
-export function blockedPage(req: Request, env: Env, L: I18n): Response {
+// ownReport: BorderCheck's result for the computer whose certificate this
+// request carried, so the person sees what to fix without asking anyone. The
+// device ID is the certificate's common name, which Cloudflare verified; the
+// install is the one /posture/cloudflare last matched to it. Nothing without
+// that match: the page then stays the general list.
+async function ownReport(env: Env, L: I18n, device: string, now: number): Promise<Html | string> {
+  let row: { install_id: string; hostname: string | null; revoked_at: string | null; last_seen: string | null; version: string | null; report: string | null; compromised_since: string | null } | null;
+  let known: { install_id: string } | null;
+  try {
+    known = await env.DB.prepare("SELECT install_id FROM posture_devices WHERE device_id = ?").bind(device).first<{ install_id: string }>();
+    if (!known) return "";
+    row = known.install_id
+      ? await env.DB.prepare(
+          `SELECT e.install_id, COALESCE(m.hostname, e.hostname) AS hostname, e.revoked_at, m.last_seen, m.version, m.report, m.compromised_since
+           FROM enrollments e LEFT JOIN machines m ON m.install_id = e.install_id WHERE e.install_id = ?`,
+        ).bind(known.install_id).first()
+      : null;
+  } catch (e) {
+    console.error("blocked report:", e);
+    return "";
+  }
+  const head = html`<h2>${L.t("own.h")}</h2>`;
+  if (!row) return html`${head}${note(L.t("own.unknown"), "s-warn")}`;
+  if (row.revoked_at) return html`${head}${note(L.t("own.revoked"), "s-fail")}`;
+  if (!row.last_seen || !row.report) return html`${head}${note(L.t("own.noReport"), "s-warn")}`;
+  let problems: Result[] = [];
+  try {
+    problems = parseReport(JSON.parse(row.report)).results.filter((r) => ["fail", "error", "warn"].includes(r.status));
+  } catch {
+    return html`${head}${note(L.t("own.noReport"), "s-warn")}`;
+  }
+  // What takes access away first; warnings of low severity never do.
+  const counts = (r: Result) => !(r.status === "warn" && r.severity === "low");
+  problems.sort((a, b) => Number(counts(b)) - Number(counts(a)) || statusRank(a.status) - statusRank(b.status));
+  const silent = row.last_seen < new Date(now - config(env).silentDays * DAY).toISOString();
+  return html`${head}<p class="muted small">${L.t("own.meta", { host: row.hostname || "?", ago: L.ago(row.last_seen, now), version: row.version || "?" })}</p>
+${row.compromised_since ? note(L.t("own.compromised"), "s-fail") : ""}${silent ? note(L.t("own.silent"), "s-warn") : ""}
+${problems.some(counts) ? "" : note(L.t("own.clean"), "s-pass")}${problems.map((r) => resultCard(L, r, undefined, now))}`;
+}
+
+export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.now()): Promise<Response> {
   if (!env.POSTURE_ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return json({ error: "not found" }, 404);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   const cert = seesCert(req, env) ? certOf(req) : undefined;
@@ -81,10 +123,11 @@ export function blockedPage(req: Request, env: Env, L: I18n): Response {
   // The steps the finding rules out are dimmed, not removed: it is one request's view.
   const off = (n: number) => (cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
   const step = (n: number, body: unknown) => html`<li${off(n) ? html` class="off"` : ""}><span>${body}</span></li>`;
+  const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : "";
   const body = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.h1")}</h1>
 <p class="lead">${L.t(cert ? "blocked.leadSeen" : "blocked.lead")}</p>
 ${found}<div class="panel"><ol class="steps">${step(1, L.t("blocked.warp"))}${step(2, L.t("blocked.cert"))}${step(3, L.t("blocked.check"))}${step(4, L.t("blocked.send"))}${step(5, L.t("blocked.account"))}</ol></div>
-${diagnose}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
+${own ? html`<div class="own">${own}</div>` : ""}${diagnose}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
   // 403: this is what the person got instead of the application.
   return page(layout(L, L.s("blocked.title"), null, body), 403);
 }

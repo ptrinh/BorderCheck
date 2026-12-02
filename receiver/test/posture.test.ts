@@ -346,3 +346,41 @@ describe("/passed: what a machine that qualifies sees, behind its own Access app
     expect((await call(new Request(`${BASE}/test`), { ...env, ...P })).status).toBe(404);
   });
 });
+
+describe("/blocked with a recognised certificate: the computer's own result", () => {
+  const M = { ...E, BLOCKED_MTLS_HOST: "bordercheck.example.com" };
+  const open = async (device: string, host = BASE) => {
+    const req = new Request(`${host}/blocked`);
+    Object.defineProperty(req, "cf", { value: { tlsClientAuth: { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: `CN=${device}` } } });
+    return (await call(req, { ...env, ...M })).text();
+  };
+
+  it("shows what the matched install reported, and nothing for a device never asked about", async () => {
+    stubCerts();
+    const bad = await enrolled("bad@domain.com", "Dev");
+    const fine = await enrolled("fine@domain.com", "Dev");
+    await post(report(host("C02BAD", "bad-mbp"), [result("firewall", "fail", { severity: "high", fix: "Turn the firewall on" }), result("disk", "pass")]), { token: bad.token });
+    await post(report(host("C02FINE", "fine-mbp"), [result("firewall", "pass"), result("updates", "warn", { severity: "low" })]), { token: fine.token });
+    expect(await open("d-bad")).not.toContain("result for this computer");
+
+    await ask([dev("d-bad", { serial_number: "C02BAD" }), dev("d-fine", { serial_number: "C02FINE" }), dev("d-none", { serial_number: "NOPE" })]);
+    const b = await open("d-bad");
+    expect(b).toContain("result for this computer");
+    expect(b).toContain("bad-mbp");
+    expect(b).toContain("Turn the firewall on");
+    expect(b).not.toContain("Nothing here takes access away");
+    expect(b).not.toContain("fine-mbp");
+
+    const f = await open("d-fine");
+    expect(f).toContain("Nothing here takes access away"); // a low warning does not count, and is still listed
+    expect(f).toContain("<code class=\"muted\">updates</code>");
+    expect(await open("d-none")).toContain("No BorderCheck install matches this computer");
+
+    // Only where Cloudflare verified the certificate: not on the portal's other hostname.
+    expect(await open("d-bad", "https://portal.example.workers.dev")).not.toContain("bad-mbp");
+
+    await adminPost(`/admin/machine/${bad.install_id}/revoke`);
+    await ask([dev("d-bad", { serial_number: "C02BAD" })]);
+    expect(await open("d-bad")).toContain("enrollment was revoked");
+  });
+});

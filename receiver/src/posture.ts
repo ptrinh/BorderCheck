@@ -144,6 +144,7 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
   }
 
   const result: Record<string, { s2s_id: string; score: number }> = {};
+  const matched: { d: string; i: string; s: number }[] = [];
   for (const d of devices) {
     const found = (d.serial && bySerial.get(d.serial)) || (d.email && d.host && byEmailHost.get(`${d.email}\u0000${d.host}`)) || [];
     // A reinstall leaves the old install behind with its old failures: the
@@ -152,6 +153,21 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
     const latest = found.reduce<Candidate | null>((a, c) => (!a || at(c) > at(a) ? c : a), null);
     const score = latest ? postureScore(latest, env, now) : 0;
     result[d.device_id] = { s2s_id: "", score };
+    matched.push({ d: d.device_id, i: latest?.install_id ?? "", s: score });
+  }
+  // Remembered for /blocked (blocked.ts). The scores are the answer: a
+  // failure to remember them must not take it away.
+  if (matched.length) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO posture_devices (device_id, install_id, score, seen_at)
+         SELECT value ->> 'd', value ->> 'i', value ->> 's', ?2 FROM json_each(?1) WHERE true
+         ON CONFLICT(device_id) DO UPDATE SET install_id = excluded.install_id, score = excluded.score, seen_at = excluded.seen_at
+         WHERE install_id <> excluded.install_id OR score <> excluded.score`,
+      ).bind(JSON.stringify(matched), now.toISOString()).run();
+    } catch (e) {
+      console.error("posture_devices:", e);
+    }
   }
   return json({ result }, 200, { "cache-control": "no-store" });
 }
