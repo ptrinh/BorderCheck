@@ -69,12 +69,15 @@ const hideIcon = (L: I18n) =>
 // device ID is the certificate's common name, which Cloudflare verified; the
 // install is the one /posture/cloudflare last matched to it. Nothing without
 // that match: the page then stays the general list.
-async function ownReport(env: Env, L: I18n, device: string, now: number): Promise<Html | string> {
+// `passes`: nothing in that result takes access away, so what refused the
+// person is the account they signed in with.
+async function ownReport(env: Env, L: I18n, device: string, now: number): Promise<{ body: Html | string; passes: boolean }> {
+  const no = (body: Html | string) => ({ body, passes: false });
   let row: { install_id: string; hostname: string | null; revoked_at: string | null; last_seen: string | null; version: string | null; report: string | null; compromised_since: string | null } | null;
   let known: { install_id: string } | null;
   try {
     known = await env.DB.prepare("SELECT install_id FROM posture_devices WHERE device_id = ?").bind(device).first<{ install_id: string }>();
-    if (!known) return "";
+    if (!known) return no("");
     row = known.install_id
       ? await env.DB.prepare(
           `SELECT e.install_id, COALESCE(m.hostname, e.hostname) AS hostname, e.revoked_at, m.last_seen, m.version, m.report, m.compromised_since
@@ -83,25 +86,27 @@ async function ownReport(env: Env, L: I18n, device: string, now: number): Promis
       : null;
   } catch (e) {
     console.error("blocked report:", e);
-    return "";
+    return no("");
   }
   const head = html`<h2>${L.t("own.h")}</h2>`;
-  if (!row) return html`${head}${note(L.t("own.unknown"), "s-warn")}`;
-  if (row.revoked_at) return html`${head}${note(L.t("own.revoked"), "s-fail")}`;
-  if (!row.last_seen || !row.report) return html`${head}${note(L.t("own.noReport"), "s-warn")}`;
+  if (!row) return no(html`${head}${note(L.t("own.unknown"), "s-warn")}`);
+  if (row.revoked_at) return no(html`${head}${note(L.t("own.revoked"), "s-fail")}`);
+  if (!row.last_seen || !row.report) return no(html`${head}${note(L.t("own.noReport"), "s-warn")}`);
   let problems: Result[] = [];
   try {
     problems = parseReport(JSON.parse(row.report)).results.filter((r) => ["fail", "error", "warn"].includes(r.status));
   } catch {
-    return html`${head}${note(L.t("own.noReport"), "s-warn")}`;
+    return no(html`${head}${note(L.t("own.noReport"), "s-warn")}`);
   }
   // What takes access away first; warnings of low severity never do.
   const counts = (r: Result) => !(r.status === "warn" && r.severity === "low");
   problems.sort((a, b) => Number(counts(b)) - Number(counts(a)) || statusRank(a.status) - statusRank(b.status));
   const silent = row.last_seen < new Date(now - config(env).silentDays * DAY).toISOString();
-  return html`${head}<p class="muted small">${L.t("own.meta", { host: row.hostname || "?", ago: L.ago(row.last_seen, now), version: row.version || "?" })}</p>
+  const clean = !problems.some(counts);
+  const body = html`${head}<p class="muted small">${L.t("own.meta", { host: row.hostname || "?", ago: L.ago(row.last_seen, now), version: row.version || "?" })}</p>
 ${row.compromised_since ? note(L.t("own.compromised"), "s-fail") : ""}${silent ? note(L.t("own.silent"), "s-warn") : ""}
-${problems.some(counts) ? "" : note(L.t("own.clean"), "s-pass")}${problems.map((r) => resultCard(L, r, undefined, now))}`;
+${clean ? note(L.t("own.clean"), "s-pass") : ""}${problems.map((r) => resultCard(L, r, undefined, now))}`;
+  return { body, passes: clean && !silent && !row.compromised_since };
 }
 
 export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.now()): Promise<Response> {
@@ -112,22 +117,28 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
     !cert && mtlsHost(env)
       ? html`<div class="diag"><a class="btn primary" href="https://${mtlsHost(env)}/blocked">${L.t("blocked.diagnose")}</a><p class="muted small">${L.t("blocked.diagnoseHint")}</p></div>`
       : "";
+  const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : { body: "", passes: false };
+  // The computer passes: what is left is the account. The way out is to sign
+  // out of Access and choose the account the application lets in.
+  const team = /^[a-z0-9.-]{1,253}$/.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
+  const account = own.passes
+    ? html`${note(L.t("blocked.accountCause"), "s-warn")}${team ? html`<div class="diag"><a class="btn primary" href="https://${team}/cdn-cgi/access/logout">${L.t("blocked.signOut")}</a><p class="muted small">${L.t("blocked.signOutHint")}</p></div>` : ""}`
+    : "";
   const found =
     cert?.state === "none"
       ? note(L.t("blocked.noCert"), "s-warn")
       : cert?.state === "rejected"
         ? note(L.t("blocked.badCert", { why: cert.why }), "s-fail")
         : cert?.state === "ok"
-          ? note(L.t("blocked.recognised", { device: cert.device }), "s-pass")
+          ? html`${note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognised", { device: cert.device }), "s-pass")}${account}`
           : "";
   // The steps the finding rules out are dimmed, not removed: it is one request's view.
-  const off = (n: number) => (cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
+  const off = (n: number) => (own.passes ? n <= 4 : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
   const step = (n: number, body: unknown) => html`<li${off(n) ? html` class="off"` : ""}><span>${body}</span></li>`;
-  const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : "";
   const body = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.h1")}</h1>
 <p class="lead">${L.t(cert ? "blocked.leadSeen" : "blocked.lead")}</p>
 ${found}<div class="panel"><ol class="steps">${step(1, L.t("blocked.warp"))}${step(2, L.t("blocked.cert"))}${step(3, L.t("blocked.check"))}${step(4, L.t("blocked.send"))}${step(5, L.t("blocked.account"))}</ol></div>
-${own ? html`<div class="own">${own}</div>` : ""}${diagnose}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
+${own.body ? html`<div class="own">${own.body}</div>` : ""}${diagnose}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
   // 403: this is what the person got instead of the application.
   return page(layout(L, L.s("blocked.title"), null, body), 403);
 }

@@ -373,6 +373,11 @@ describe("/blocked with a recognised certificate: the computer's own result", ()
 
     const f = await open("d-fine");
     expect(f).toContain("Nothing here takes access away"); // a low warning does not count, and is still listed
+    // The computer passes, so it is the account: a way to sign out and choose another, steps 1 to 4 dimmed.
+    expect(f).toContain("So it is the account");
+    expect(f).toContain(`<a class="btn primary" href="https://${TEAM}/cdn-cgi/access/logout">`);
+    expect(f.match(/<li class="off">/g)?.length).toBe(4);
+    expect(b).not.toContain("/cdn-cgi/access/logout");
     expect(f).toContain("<code class=\"muted\">updates</code>");
     expect(await open("d-none")).toContain("No BorderCheck install matches this computer");
 
