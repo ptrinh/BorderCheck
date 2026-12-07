@@ -112,16 +112,30 @@ ${clean ? note(L.t("own.clean"), "s-pass") : ""}${problems.map((r) => resultCard
 export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.now()): Promise<Response> {
   if (!env.POSTURE_ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return json({ error: "not found" }, 404);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
-  const cert = seesCert(req, env) ? certOf(req) : undefined;
-  const diagnose =
-    !cert && mtlsHost(env)
-      ? html`<div class="diag"><a class="btn primary" href="https://${mtlsHost(env)}/blocked">${L.t("blocked.diagnose")}</a><p class="muted small">${L.t("blocked.diagnoseHint")}</p></div>`
-      : "";
+  const url = new URL(req.url);
+  // Cloudflare adds the refusing account's ID to the deny URL.
+  const hex = (k: string) => (/^[0-9a-f]{32,64}$/.test(url.searchParams.get(k) ?? "") ? url.searchParams.get(k)! : "");
+  const account = hex("account_id");
+  // The diagnosis needs the hostname where browsers present the certificate:
+  // go there at once, with what Cloudflare said about the refusal.
+  if (mtlsHost(env) && !seesCert(req, env)) {
+    const to = new URL(`https://${mtlsHost(env)}/blocked`);
+    for (const k of ["account_id", "kid"]) if (hex(k)) to.searchParams.set(k, hex(k));
+    return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "no-store" } });
+  }
+  // otherTeam: the application is in another Zero Trust organisation than the
+  // one whose device certificates this hostname verifies. A certificate seen
+  // here then belongs to a computer signed in to this team, which that
+  // application does not know; none seen says nothing about it.
+  const mine = /^[0-9a-f]{32}$/.test(env.BLOCKED_MTLS_ACCOUNT ?? "") ? env.BLOCKED_MTLS_ACCOUNT! : "";
+  const otherTeam = !!account && !!mine && account !== mine;
+  const seen = seesCert(req, env) ? certOf(req) : undefined;
+  const cert = otherTeam && seen?.state !== "ok" ? undefined : seen;
   const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : { body: "", passes: false };
   // The computer passes: what is left is the account. The way out is to sign
   // out of Access and choose the account the application lets in.
   const team = /^[a-z0-9.-]{1,253}$/.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
-  const account = own.passes
+  const accountNote = own.passes && !otherTeam
     ? html`${note(L.t("blocked.accountCause"), "s-warn")}${team ? html`<div class="diag"><a class="btn primary" href="https://${team}/cdn-cgi/access/logout">${L.t("blocked.signOut")}</a><p class="muted small">${L.t("blocked.signOutHint")}</p></div>` : ""}`
     : "";
   const found =
@@ -130,15 +144,17 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
       : cert?.state === "rejected"
         ? note(L.t("blocked.badCert", { why: cert.why }), "s-fail")
         : cert?.state === "ok"
-          ? html`${note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognised", { device: cert.device }), "s-pass")}${account}`
+          ? otherTeam
+            ? html`${note(L.t("blocked.recognisedHere", { device: cert.device }), "s-pass")}${note(L.t("blocked.otherTeam"), "s-warn")}`
+            : html`${note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognised", { device: cert.device }), "s-pass")}${accountNote}`
           : "";
   // The steps the finding rules out are dimmed, not removed: it is one request's view.
-  const off = (n: number) => (own.passes ? n <= 4 : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
+  const off = (n: number) => (otherTeam ? false : own.passes ? n <= 4 : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
   const step = (n: number, body: unknown) => html`<li${off(n) ? html` class="off"` : ""}><span>${body}</span></li>`;
   const body = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.h1")}</h1>
 <p class="lead">${L.t(cert ? "blocked.leadSeen" : "blocked.lead")}</p>
 ${found}<div class="panel"><ol class="steps">${step(1, L.t("blocked.warp"))}${step(2, L.t("blocked.cert"))}${step(3, L.t("blocked.check"))}${step(4, L.t("blocked.send"))}${step(5, L.t("blocked.account"))}</ol></div>
-${own.body ? html`<div class="own">${own.body}</div>` : ""}${diagnose}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
+${own.body ? html`<div class="own">${own.body}</div>` : ""}${macKeychain(L)}<p class="muted small">${L.t("blocked.help")}</p></div>`;
   // 403: this is what the person got instead of the application.
   return page(layout(L, L.s("blocked.title"), null, body), 403);
 }

@@ -23,6 +23,9 @@ export interface Env {
   // the browser presented the device's client certificate; on the portal's other hostnames it offers a "Diagnose"
   // link there (a browser asks for the certificate on connecting, so not on every load). Unset: neither.
   BLOCKED_MTLS_HOST?: string;
+  // The Cloudflare account (32 hex) whose device certificates that hostname verifies:
+  // a refusal by an application of another account is then told apart.
+  BLOCKED_MTLS_ACCOUNT?: string;
   // The AUD tag of the Access application in front of /test and /passed (blocked.ts). Unset: those paths answer 404.
   PASSED_ACCESS_AUD?: string;
   DASHBOARD_URL?: string; // e.g. https://bordercheck.domain.com, for links in alerts

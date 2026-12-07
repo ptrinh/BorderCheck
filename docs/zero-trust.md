@@ -277,9 +277,11 @@ The page can narrow it down if it can see the certificate itself: add one hostna
 domain) to its zone's mTLS hosts and set the var `BLOCKED_MTLS_HOST` to that hostname. Opened there, the page
 says whether the browser sent the device's certificate (if not: the client, the certificate prompt, or a
 browser that does not use the system's certificates, such as Firefox) or the device was recognised (then it is
-BorderCheck's result or the account). A browser asks which certificate to use as soon as it connects to an
-mTLS hostname, so put the portal's other hostname (`<name>.workers.dev`) in the deny URLs: there the page
-asks nothing and has a **Diagnose** button that leads to the mTLS hostname. BorderCheck itself is not affected
+BorderCheck's result or the account: the page shows the computer's own result, and when nothing in it takes
+access away it says it is the account and offers Access's sign-out). Opened on the portal's other hostname
+(`<name>.workers.dev`), the page redirects to the mTLS hostname at once. Set `BLOCKED_MTLS_ACCOUNT` to that
+hostname's Cloudflare account ID when several Zero Trust organisations use one portal: a computer refused by
+another organisation's application is then told its client is signed in to a different team. BorderCheck itself is not affected
 as long as machines report to the other hostname; a Go program is not asked for a certificate either way.
 
 ### One link for people to try: `/test`

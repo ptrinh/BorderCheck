@@ -294,17 +294,31 @@ describe("/blocked on BLOCKED_MTLS_HOST: what this browser's client certificate 
     expect(odd).not.toContain("<script>x");
   });
 
-  it("on another hostname of the portal: no diagnosis, a Diagnose link to the mTLS hostname", async () => {
-    const req = new Request("https://portal.example.workers.dev/blocked");
-    Object.defineProperty(req, "cf", { value: { tlsClientAuth: { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: "CN=abc" } } });
-    const body = await (await call(req, { ...env, ...M })).text();
-    expect(body).not.toContain("This computer was recognised");
-    expect(body).not.toContain('class="off"');
-    expect(body).toContain('<a class="btn primary" href="https://bordercheck.example.com/blocked">Diagnose</a>');
-    // On the mTLS hostname the certificate was already asked for: no button.
-    expect(await (await call(withCert(), { ...env, ...M })).text()).not.toContain(">Diagnose<");
-    // A value that is not a hostname is ignored.
-    expect(await (await call(req, { ...env, ...E, BLOCKED_MTLS_HOST: "x/y\"><" })).text()).not.toContain(">Diagnose<");
+  it("on another hostname of the portal: sent on to the mTLS hostname, with the refusing account", async () => {
+    const res = await call(new Request("https://portal.example.workers.dev/blocked?kid=" + "a".repeat(64) + "&account_id=" + "b".repeat(32) + "&original_url=x.example%2F%22%3E"), { ...env, ...M });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`https://bordercheck.example.com/blocked?account_id=${"b".repeat(32)}&kid=${"a".repeat(64)}`);
+    // A value that is not a hostname is ignored: the page, no redirect.
+    expect((await call(new Request("https://portal.example.workers.dev/blocked"), { ...env, ...E, BLOCKED_MTLS_HOST: "x/y\"><" })).status).toBe(403);
+  });
+
+  it("an application of another account: a recognised computer is told about the team, an unseen certificate says nothing", async () => {
+    const O = { ...M, BLOCKED_MTLS_ACCOUNT: "c".repeat(32) };
+    const at = (acct: string, tls?: Record<string, string>) => {
+      const req = new Request(`${BASE}/blocked?account_id=${acct}`);
+      if (tls) Object.defineProperty(req, "cf", { value: { tlsClientAuth: tls } });
+      return call(req, { ...env, ...O });
+    };
+    const ok = { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: "CN=dev-1" };
+    const other = await (await at("d".repeat(32), ok)).text();
+    expect(other).toContain("another company");
+    expect(other).not.toContain('class="off"');
+    expect(other).not.toContain("/cdn-cgi/access/logout");
+    const unseen = await (await at("d".repeat(32), { certPresented: "0", certVerified: "NONE" })).text();
+    expect(unseen).not.toContain("did not send this computer");
+    expect(unseen).not.toContain("another company");
+    // The same account: the usual diagnosis.
+    expect(await (await at("c".repeat(32), ok)).text()).not.toContain("another company");
   });
 
   it("without the var it says nothing about certificates", async () => {

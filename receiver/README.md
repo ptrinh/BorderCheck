@@ -385,9 +385,11 @@ on the machine, in their language. Access does not say who was refused or why, s
 looks nothing up. 404 without `POSTURE_ACCESS_AUD`.
 With `BLOCKED_MTLS_HOST` (the portal hostname that is in its zone's mTLS hosts) the page can also say whether the
 browser presented the device's client certificate, which is what Access goes by in Posture only mode: not sent
-(the client, or the certificate prompt), not accepted, or recognised (then it is the score or the account). A
-browser asks for the certificate as soon as it connects to such a hostname, so use the portal's other hostname
-(workers.dev) in the deny URLs: there the page has a "Diagnose" button that leads to the mTLS hostname.
+(the client, or the certificate prompt), not accepted, or recognised. A recognised computer is shown its own
+BorderCheck result; when nothing in it takes access away, the page says it is the account and links to Access's
+sign-out. Opened on the portal's other hostname (workers.dev), the page redirects to the mTLS hostname, keeping
+the `account_id` Cloudflare adds to a deny URL. With `BLOCKED_MTLS_ACCOUNT` (that hostname's account ID), a
+refusal by an application of another account is told apart: the computer is signed in to a different team.
 
 `GET /test` is the other half, the link to hand people (`https://<portal>/test`): put an Access application in
 front of that path with the same device posture requirement and `/blocked` as its deny URLs, and set
