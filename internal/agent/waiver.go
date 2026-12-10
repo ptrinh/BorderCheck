@@ -33,6 +33,8 @@ type WaiverRequest struct {
 	Until      string `json:"until"`
 	Reason     string `json:"reason"`
 	AcceptRisk bool   `json:"accept_risk"`
+	TargetKind string `json:"target_kind,omitempty"`
+	TargetID   string `json:"target_id,omitempty"`
 }
 
 // Validate checks a request the way the portal will, against the local date,
@@ -40,6 +42,29 @@ type WaiverRequest struct {
 func (w WaiverRequest) Validate(now time.Time) error {
 	if !policy.IsCheckID(w.Check) {
 		return fmt.Errorf("-check %q is not a check ID; see bordercheck -list", w.Check)
+	}
+	if w.TargetKind != "" || w.TargetID != "" {
+		switch {
+		case w.TargetKind == "":
+			return errors.New("-item needs -target: allow-unpacked, allow-all-sites or allow-browser")
+		case w.TargetID == "":
+			return errors.New("-target needs -item: the extension's ID, or the browser's for allow-browser")
+		}
+		switch w.TargetKind {
+		case "allow-unpacked", "allow-all-sites", "allow-browser":
+		default:
+			return fmt.Errorf("-target %q is not allow-unpacked, allow-all-sites or allow-browser", w.TargetKind)
+		}
+		if err := (policy.BrowserException{Kind: w.TargetKind, ID: w.TargetID}).Validate(); err != nil {
+			if w.TargetKind == "allow-browser" {
+				return fmt.Errorf("-item %q is not a browser this check knows: %s", w.TargetID, strings.Join(policy.BrowserIDs, ", "))
+			}
+			return fmt.Errorf("-item %q is not a Chrome extension ID (32 letters a to p, as on chrome://extensions)", w.TargetID)
+		}
+		if (w.TargetKind == "allow-browser" && w.Check != "browser-passwords") ||
+			(w.TargetKind != "allow-browser" && w.Check != "extensions") {
+			return fmt.Errorf("-target %s goes with -check %s, not -check %s", w.TargetKind, map[bool]string{true: "browser-passwords", false: "extensions"}[w.TargetKind == "allow-browser"], w.Check)
+		}
 	}
 	if strings.TrimSpace(w.Reason) == "" {
 		return errors.New(`-reason is required: say why this machine needs the exception (IT sees it)`)
@@ -57,9 +82,9 @@ func (w WaiverRequest) Validate(now time.Time) error {
 	case until.Before(today):
 		return fmt.Errorf("-until %s is in the past", w.Until)
 	case until.After(today.AddDate(0, 0, maxDays)):
-		return fmt.Errorf("-until %s is more than %d days ahead; waivers are temporary", w.Until, maxDays)
+		return fmt.Errorf("-until %s is more than %d days ahead", w.Until, maxDays)
 	case !w.AcceptRisk:
-		return errors.New("add -accept-risk to state that you accept the risk of this check being exempted on this machine until then")
+		return errors.New("add -accept-risk to state that you accept the risk of the requested exception on this machine")
 	}
 	return nil
 }
@@ -73,9 +98,18 @@ func RequestWaiver(ctx context.Context, env Env, w WaiverRequest) error {
 	var answer struct {
 		RequestID int64 `json:"request_id"`
 	}
-	host, err := portalCall(ctx, env, http.MethodPost, w, &answer)
+	endpoint := "/waiver-requests"
+	if w.TargetKind != "" {
+		endpoint = "/browser-exception-requests"
+	}
+	host, err := portalCall(ctx, env, endpoint, http.MethodPost, w, &answer)
 	if err != nil {
 		return err
+	}
+	if w.TargetKind != "" {
+		fmt.Fprintf(env.Out, "Asked %s for %s on %s (request #%d). IT chooses the expiry; see: bordercheck waiver list\n",
+			host, w.TargetKind, w.TargetID, answer.RequestID)
+		return nil
 	}
 	fmt.Fprintf(env.Out, "Asked %s for a waiver of %s until %s (request #%d).\n"+
 		"Until IT approves it the check counts as before. See the decision with: bordercheck waiver list\n",
@@ -87,16 +121,19 @@ func RequestWaiver(ctx context.Context, env Env, w WaiverRequest) error {
 func WaiverRequests(ctx context.Context, env Env) (string, error) {
 	var answer struct {
 		Data []struct {
-			ID           int64  `json:"request_id"`
-			Check        string `json:"check"`
-			Until        string `json:"until"`
-			Reason       string `json:"reason"`
-			Status       string `json:"status"`
-			RequestedAt  string `json:"requested_at"`
-			DecisionNote string `json:"decision_note"`
+			ID            int64   `json:"request_id"`
+			Check         string  `json:"check"`
+			Until         string  `json:"until"`
+			Reason        string  `json:"reason"`
+			Status        string  `json:"status"`
+			RequestedAt   string  `json:"requested_at"`
+			DecisionNote  string  `json:"decision_note"`
+			TargetKind    string  `json:"target_kind"`
+			TargetID      string  `json:"target_id"`
+			ApprovedUntil *string `json:"approved_until"`
 		} `json:"data"`
 	}
-	host, err := portalCall(ctx, env, http.MethodGet, nil, &answer)
+	host, err := portalCall(ctx, env, "/waiver-requests", http.MethodGet, nil, &answer)
 	if err != nil {
 		return "", err
 	}
@@ -105,12 +142,22 @@ func WaiverRequests(ctx context.Context, env Env) (string, error) {
 	}
 	var b strings.Builder
 	for _, r := range answer.Data {
-		status := map[string]string{"pending": "waiting for IT", "approved": "approved", "rejected": "rejected", "expired": "expired (not decided before its end date)"}[r.Status]
+		status := map[string]string{"pending": "waiting for IT", "approved": "approved", "rejected": "rejected", "expired": "expired", "revoked": "revoked"}[r.Status]
 		if status == "" {
 			status = "unknown"
 		}
-		fmt.Fprintf(&b, "#%d %s until %s: %s (asked %s)\n", r.ID, notify.Clip(notify.Clean(r.Check), 64),
-			day(r.Until), status, day(r.RequestedAt))
+		label := notify.Clip(notify.Clean(r.Check), 64)
+		expiry := "until " + day(r.Until)
+		if r.TargetKind != "" {
+			label += " " + notify.Clip(notify.Clean(r.TargetKind), 64) + " " + notify.Clip(notify.Clean(r.TargetID), 64)
+			if r.ApprovedUntil == nil && (r.Status == "approved" || r.Status == "revoked") {
+				expiry = "without expiry"
+			}
+		}
+		if r.ApprovedUntil != nil {
+			expiry = "until " + day(*r.ApprovedUntil)
+		}
+		fmt.Fprintf(&b, "#%d %s %s: %s (asked %s)\n", r.ID, label, expiry, status, day(r.RequestedAt))
 		fmt.Fprintf(&b, "    why: %s\n", notify.Clip(notify.Clean(r.Reason), MaxWaiverReason))
 		if n := notify.Clean(r.DecisionNote); n != "" {
 			fmt.Fprintf(&b, "    IT: %s\n", notify.Clip(n, MaxWaiverReason))
@@ -131,7 +178,7 @@ func day(s string) string {
 // portalCall sends body (nil for GET) to the enrolled portal's
 // /waiver-requests with the install's token and decodes the answer into out.
 // It returns the portal's host, for messages.
-func portalCall(ctx context.Context, env Env, method string, body, out any) (string, error) {
+func portalCall(ctx context.Context, env Env, endpoint, method string, body, out any) (string, error) {
 	var cfg Config
 	if err := readJSON(filepath.Join(env.Dir, "config.json"), &cfg); err != nil {
 		return "", fmt.Errorf("BorderCheck is not installed (%w); run: bordercheck install", err)
@@ -143,7 +190,7 @@ func portalCall(ctx context.Context, env Env, method string, body, out any) (str
 	if err != nil {
 		return "", err
 	}
-	target := tok.portal + "/waiver-requests"
+	target := tok.portal + endpoint
 	host := hostOf(target)
 	if err := tok.allows(target); err != nil {
 		return host, err
@@ -190,6 +237,9 @@ func portalCall(ctx context.Context, env Env, method string, body, out any) (str
 			return host, fmt.Errorf("%s refused the request: %s", host, notify.Clip(m, 300))
 		}
 		if resp.StatusCode == http.StatusNotFound {
+			if endpoint == "/browser-exception-requests" {
+				return host, fmt.Errorf("%s does not take requests for one extension or browser yet; ask IT, or ask for the whole check without -target and -item", host)
+			}
 			return host, fmt.Errorf("%s does not take waiver requests yet; ask IT for the waiver instead", host)
 		}
 		return host, fmt.Errorf("%s answered %s", host, resp.Status)
