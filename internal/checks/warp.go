@@ -95,6 +95,9 @@ func gatherWarp(ctx context.Context) warpFacts {
 type WarpKey struct {
 	Asks  bool // no entry lets every application sign: browsers are asked for an administrator's password
 	Stale bool // the key's access entries are not the ones bordercheck warp-key sets: run it again
+	// Missing: the keychain was read and the client has put no key there, so
+	// no browser can identify this computer and every application refuses it.
+	Missing bool
 }
 
 // WarpKeyState reads the System keychain's access control lists only: no
@@ -117,14 +120,16 @@ var (
 // client's private key (class 0x00000010, marked with its team or listing the
 // client as an application) has access entries, each a set of authorizations
 // and the applications that hold them: "applications: <null>" is any
-// application, "applications (n):" a list. No such key, or output it cannot
-// read: nothing to say.
+// application, "applications (n):" a list. Output it cannot read: nothing to
+// say. Read, and no such key: Missing.
 func warpKeyState(dump string) WarpKey {
 	var k WarpKey
+	found := false
 	for _, item := range strings.Split(dump, "keychain: ")[1:] {
 		if !strings.Contains(item, "class: 0x00000010") || !(strings.Contains(item, warpKeyTeam) || strings.Contains(item, "CloudflareWARP")) {
 			continue
 		}
+		found = true
 		signs, openSign := false, false
 		for _, entry := range warpKeyEntryRe.Split(item, -1)[1:] {
 			auth, apps := warpKeyAuthRe.FindStringSubmatch(entry), warpKeyAppsRe.FindStringSubmatch(entry)
@@ -145,6 +150,8 @@ func warpKeyState(dump string) WarpKey {
 			k.Asks = true
 		}
 	}
+	// Only when the keychain was read: it always holds items of its own.
+	k.Missing = !found && strings.Contains(dump, "keychain: ") && strings.Contains(dump, "class: ")
 	return k
 }
 
@@ -245,6 +252,9 @@ func evalWarp(f warpFacts, p policy.Warp, goos string) check.Result {
 	case p.PostureOnly && f.Mode != "" && !strings.EqualFold(f.Mode, "PostureOnly"):
 		return warn(check.Low, msg.P("warp.notPostureOnly", "mode", f.Mode), msg.Text{msg.P("warp.fix.mode")},
 			"mode: "+f.Mode)
+	case p.PostureOnly && f.Key.Missing && goos == "darwin":
+		return warn(check.Low, msg.P("warp.keyMissing"), msg.Text{msg.P("warp.fix.mac.keyMissing", "team", team)},
+			"the Cloudflare One client has not set this computer up for browsers")
 	case p.PostureOnly && f.Key.Asks && goos == "darwin":
 		return warn(check.Low, msg.P("warp.keyAsks"), msg.Text{msg.P(warpFixes[osKey]["key"])},
 			"bordercheck warp-key has not been run on this computer")

@@ -47,8 +47,13 @@ func runWarpKey(args []string) int {
 		return fail(errors.New("warp-key is for macOS: only there do browsers ask for a password to use the Cloudflare certificate"))
 	}
 	ctx := context.Background()
-	if k := checks.WarpKeyState(ctx); !k.Asks && !k.Stale {
-		fmt.Println("Nothing to do: browsers are not asked for a password on this computer (or the Cloudflare One client is not set up yet).")
+	k := checks.WarpKeyState(ctx)
+	if k.Missing {
+		return fail(errors.New("warp-key: the Cloudflare One client has not finished setting this computer up for browsers, so there is nothing to change yet.\n" +
+			"In the Cloudflare One client, sign out of the team and sign in again with your work email; wait until it says Connected. Then run this again. Still the same: tell IT"))
+	}
+	if !k.Asks && !k.Stale {
+		fmt.Println("Nothing to do: browsers are not asked for a password on this computer.")
 		return 0
 	}
 	fmt.Println("macOS will ask for an administrator's name and password, once.")

@@ -563,6 +563,8 @@ export const checksZh: CheckCatalog = {
   "warp.teamUnknown": "客户端没有说明它登录的是哪个团队。",
   "warp.modeUnknown": "客户端没有说明它以哪种模式运行。",
   "warp.keyAsks": "在运行一次 [code]bordercheck warp-key[/code] 之前，浏览器每次向应用确认这台电脑时都会要求输入管理员用户名和密码。",
+  "warp.keyMissing": "Cloudflare One 客户端尚未为浏览器完成这台电脑的设置，所以应用不认识这台电脑并拒绝它。",
+  "warp.fix.mac.keyMissing": "在 Cloudflare One 客户端中退出团队，再用工作邮箱重新登录 {team}；等待显示 Connected。然后完全退出浏览器并重新打开。仍然如此：请告知 IT。",
   "warp.keyStale": "这台电脑的 Cloudflare 证书密钥的访问设置已过时。",
   "warp.fix.mac.keyStale": "运行 [code]bordercheck warp-key[/code]（BorderCheck 0.5.28 或更高版本）：它会询问一次管理员用户名和密码。浏览器照常使用。",
   "warp.fix.mac.key": "运行 [code]bordercheck warp-key[/code]：它会询问一次管理员用户名和密码。然后完全退出浏览器并重新打开。这台电脑没有管理员密码：请让 IT 帮你运行。",

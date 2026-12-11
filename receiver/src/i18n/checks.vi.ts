@@ -585,6 +585,8 @@ export const checksVi: CheckCatalog = {
   "warp.teamUnknown": "Client không cho biết nó đăng nhập vào team nào.",
   "warp.modeUnknown": "Client không cho biết nó chạy ở chế độ nào.",
   "warp.keyAsks": "Trình duyệt sẽ hỏi tên và mật khẩu quản trị mỗi lần xác nhận máy này với một ứng dụng, cho tới khi chạy [code]bordercheck warp-key[/code] một lần.",
+  "warp.keyMissing": "Cloudflare One client chưa thiết lập xong máy này cho trình duyệt, nên các ứng dụng không nhận ra máy và từ chối.",
+  "warp.fix.mac.keyMissing": "Trong Cloudflare One client, đăng xuất khỏi team rồi đăng nhập lại vào {team} bằng email công ty; chờ tới khi hiện Connected. Sau đó thoát hẳn trình duyệt và mở lại. Vẫn như cũ: báo IT.",
   "warp.keyStale": "Thiết lập truy cập của khoá chứng chỉ Cloudflare trên máy này đã cũ.",
   "warp.fix.mac.keyStale": "Chạy [code]bordercheck warp-key[/code] (BorderCheck 0.5.28 trở lên): lệnh hỏi tên và mật khẩu quản trị một lần. Trình duyệt vẫn hoạt động như trước.",
   "warp.fix.mac.key": "Chạy [code]bordercheck warp-key[/code]: lệnh hỏi tên và mật khẩu quản trị một lần. Sau đó thoát hẳn trình duyệt rồi mở lại. Máy không có mật khẩu quản trị: nhờ IT chạy giúp.",

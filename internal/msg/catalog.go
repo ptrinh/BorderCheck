@@ -731,6 +731,8 @@ var Catalog = map[string]Entry{
 	"warp.notPostureOnly": s("The Cloudflare One client (WARP) runs in {mode} mode, not Posture only."),
 	"warp.keyAsks": s("Browsers will ask for an administrator's name and password each time they identify this " +
 		"computer to an application, until [code]bordercheck warp-key[/code] has been run once."),
+	"warp.keyMissing": s("The Cloudflare One client has not finished setting this computer up for browsers, so " +
+		"applications do not recognise it and refuse it."),
 	"warp.keyStale":    s("The access settings of this computer's Cloudflare certificate key are out of date."),
 	"warp.ok":          s("The Cloudflare One client (WARP) is signed in to {team} and connected."),
 	"warp.teamUnknown": s("The client did not say which team it is signed in to."),
@@ -757,6 +759,8 @@ var Catalog = map[string]Entry{
 	"warp.fix.guide":         s("Step by step, with pictures: https://github.com/ptrinh/BorderCheck/blob/main/docs/warp.md (for you or your AI assistant)."),
 	"warp.fix.mac.key": s("Run [code]bordercheck warp-key[/code]: it asks for an administrator's name and password once. " +
 		"Then quit the browser completely and open it again. No administrator password on this computer: ask IT to run it."),
+	"warp.fix.mac.keyMissing": s("In the Cloudflare One client, sign out of the team and sign in to {team} again with your " +
+		"work email; wait until it says Connected. Then quit the browser completely and open it again. Still the same after that: tell IT."),
 	"warp.fix.mac.keyStale": s("Run [code]bordercheck warp-key[/code] (BorderCheck 0.5.28 or later): it asks for an " +
 		"administrator's name and password once. Browsers keep working as before."),
 	"warp.fix.mode": s("There is nothing to set on this computer: the mode comes from your organisation once the client is signed in to its team, usually within a minute. If it stays, tell IT."),

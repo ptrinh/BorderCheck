@@ -195,12 +195,22 @@ func TestWarpKeyState(t *testing.T) {
 	if k := warpKeyState(split); k.Asks || k.Stale {
 		t.Errorf("split: nothing to say, got %+v", k)
 	}
-	if k := warpKeyState(""); k.Asks || k.Stale {
-		t.Errorf("no key: nothing to say, got %+v", k)
+	if k := warpKeyState(""); k.Asks || k.Stale || k.Missing {
+		t.Errorf("a keychain that could not be read: nothing to say, got %+v", k)
+	}
+	// The keychain was read and holds only its own items: the client has put no key there.
+	other := "keychain: \"/Library/Keychains/System.keychain\"\nversion: 256\nclass: 0x00000010\nattributes:\n    0x00000001 <blob>=\"com.apple.kerberos.kdc\"\n"
+	if k := warpKeyState(other); !k.Missing || k.Asks || k.Stale {
+		t.Errorf("no client key: missing, got %+v", k)
+	}
+	for _, d := range []string{warpKeyDumpHead + apps + warpKeyDumpTail, other + warpKeyDumpHead + anyApp + warpKeyDumpTail, split} {
+		if warpKeyState(d).Missing {
+			t.Errorf("a client key is there: not missing")
+		}
 	}
 	f := parseWarp("Status update: Connected\n", warpRealReg, strings.Replace(warpRealSettings, "Mode: WarpWithDnsOverHttps", "Mode: PostureOnly", 1))
 	p := policy.Warp{Team: "senprints", PostureOnly: true}
-	for _, key := range []WarpKey{{Asks: true}, {Stale: true}} {
+	for _, key := range []WarpKey{{Asks: true}, {Stale: true}, {Missing: true}} {
 		f.Key = key
 		if r := evalWarp(f, p, "darwin"); r.Status != check.Warn || r.Severity != check.Low {
 			t.Errorf("macOS, %+v: a low warning, got %v %v", key, r.Status, r.Severity)
