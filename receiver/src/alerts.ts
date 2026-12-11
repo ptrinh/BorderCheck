@@ -6,6 +6,7 @@
 // reporting signs of compromise raises an alert that ingest.ts delivers at
 // once (URGENT_ALERTS); the cron only retries it if that failed.
 
+import { pushTailscale } from "./tailscale";
 import { config, DAY, type Env } from "./env";
 import { pruneRateLimits } from "./ratelimit";
 
@@ -386,6 +387,11 @@ export async function runCron(env: Env, now: Date, send: Send = postWebhook) {
     console.error("digest:", (e as Error).message);
   }
   await prune(env, now);
+  try {
+    await pushTailscale(env, now);
+  } catch (e) {
+    console.error("tailscale:", (e as Error).message);
+  }
   if (result.failed) console.error("alerts:", result.failed);
   return { silent, ...result, digest };
 }

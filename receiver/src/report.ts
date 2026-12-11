@@ -97,7 +97,7 @@ export interface Report {
   version: string;
   policy: string;
   time: string | null;
-  host: { os: string; arch: string; hostname: string; serial: string }; // serial: newer installed services only, else ""
+  host: { os: string; arch: string; hostname: string; serial: string; tailscale_node: string }; // serial, tailscale_node: newer installed services only, else ""
   email: string;
   installId: string;
   results: Result[];
@@ -263,7 +263,7 @@ export function parseReport(raw: unknown): Report {
     version: str(r.version, 64),
     policy: str(r.policy, 200),
     time: t,
-    host: { os: str(host.os, 32), arch: str(host.arch, 32), hostname: str(host.hostname, 255), serial: str(host.serial, 64).trim() },
+    host: { os: str(host.os, 32), arch: str(host.arch, 32), hostname: str(host.hostname, 255), serial: str(host.serial, 64).trim(), tailscale_node: /^[A-Za-z0-9]{6,40}$/.test(str(host.tailscale_node, 64)) ? str(host.tailscale_node, 64) : "" },
     email: str(r.email, 254).trim().toLowerCase(),
     installId: r.install_id,
     results,

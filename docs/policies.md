@@ -62,6 +62,9 @@ BorderCheck accepts the section and does nothing with it; the portal does not se
 Used only by an installed copy. A plain `bordercheck` never sends anything. From v0.5.19 the installed service's
 reports (and its enrollment) carry `host.serial`, the hardware serial number, so the portal can match a Zero
 Trust client's device to the machine; firmware placeholders such as "To be filled by O.E.M." are left out.
+From v0.5.31 they also carry `host.tailscale_node`, the machine's node ID on its tailnet when Tailscale runs
+(an opaque ID such as `nkTjaMYHSB21CNTRL`, not the tailnet's name or addresses), so the portal can set the
+machine's result as a device posture attribute there: see [Tailscale](zero-trust.md#tailscale).
 
 | Field | Default | |
 |---|---|---|

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/ptrinh/bordercheck/internal/check"
 	"github.com/ptrinh/bordercheck/internal/msg"
@@ -24,7 +26,10 @@ func init() {
 	}
 }
 
-func tailscale(ctx context.Context) check.Result {
+// tailscaleBin finds the CLI. skip: why there is nothing to ask it (not
+// installed, or on macOS not running, where the app's CLI can sit without
+// answering).
+func tailscaleBin(ctx context.Context) (bin string, skip msg.Text) {
 	var fallbacks []string
 	switch runtime.GOOS {
 	case "darwin":
@@ -36,14 +41,50 @@ func tailscale(ctx context.Context) check.Result {
 	}
 	bin, ok := sysx.Find("tailscale", fallbacks...)
 	if !ok {
-		return check.SkippedMsg(msg.Of("tailscale.notInstalled"))
+		return "", msg.Of("tailscale.notInstalled")
 	}
 	if runtime.GOOS == "darwin" {
-		// The app's CLI can sit without answering when Tailscale is not
-		// running; nothing comes in through a Tailscale that is not running.
 		if procs, err := listProcs(ctx); err == nil && !tailscaleRunningMac(procs) {
-			return check.SkippedMsg(msg.Of("tailscale.notRunning"))
+			return "", msg.Of("tailscale.notRunning")
 		}
+	}
+	return bin, nil
+}
+
+var tailscaleNodeRe = regexp.MustCompile(`^[A-Za-z0-9]{6,40}$`)
+
+// TailscaleNode is this machine's node ID on its tailnet (Self.ID of
+// `tailscale status --json`, e.g. "nkTjaMYHSB21CNTRL"), or "" when Tailscale
+// is not there, not running, or did not say. The portal uses it to set this
+// machine's result as a device posture attribute on that node.
+func TailscaleNode(ctx context.Context) string {
+	bin, skip := tailscaleBin(ctx)
+	if skip != nil {
+		return ""
+	}
+	out, err := sysx.RunFor(ctx, 8*time.Second, bin, "status", "--json", "--peers=false")
+	if err != nil {
+		return ""
+	}
+	return tailscaleNodeOf(out)
+}
+
+func tailscaleNodeOf(statusJSON string) string {
+	var st struct {
+		Self struct {
+			ID string `json:"ID"`
+		} `json:"Self"`
+	}
+	if json.Unmarshal([]byte(statusJSON), &st) != nil || !tailscaleNodeRe.MatchString(st.Self.ID) {
+		return ""
+	}
+	return st.Self.ID
+}
+
+func tailscale(ctx context.Context) check.Result {
+	bin, skip := tailscaleBin(ctx)
+	if skip != nil {
+		return check.SkippedMsg(skip)
 	}
 	out, err := sysx.Run(ctx, bin, "debug", "prefs")
 	if sysx.NoAnswer(err) { // running, but its settings could not be read

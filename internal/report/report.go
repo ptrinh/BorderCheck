@@ -22,6 +22,10 @@ type Host struct {
 	// The hardware serial number, sent by the installed service (not a plain
 	// run) so the portal can tell which machine a Zero Trust client means.
 	Serial string `json:"serial,omitempty"`
+	// This machine's node ID on its tailnet, when Tailscale runs: sent by the
+	// installed service so the portal can set the machine's result as a device
+	// posture attribute on that node.
+	TailscaleNode string `json:"tailscale_node,omitempty"`
 	// The machine's own interface addresses, sent by the installed service only
 	// when the policy sets report.include_ips.
 	IPs []string `json:"ips,omitempty"`

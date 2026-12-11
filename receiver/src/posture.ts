@@ -48,7 +48,7 @@ interface Device {
   host: string;
 }
 
-interface Candidate {
+export interface Candidate {
   install_id: string;
   email: string;
   hostname: string | null;
@@ -65,6 +65,14 @@ interface Candidate {
   low_warn?: number | null; // current warnings of low severity: they never take access away
   policy: string | null; // the role's policy (access grace periods)
 }
+
+// CANDIDATE_SELECT: one row per enrollment with everything postureScore needs.
+export const CANDIDATE_SELECT = `SELECT e.install_id, e.email, COALESCE(m.hostname, e.hostname) AS hostname, COALESCE(m.serial, e.serial) AS serial,
+                  e.revoked_at, m.last_seen, e.enrolled_at, m.fail, m.warn, m.error, m.compromised_since, r.policy,
+                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'fail') AS failing_since,
+                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND (c.status = 'error' OR (c.status = 'warn' AND COALESCE(c.severity, '') <> 'low'))) AS attention_since,
+                  (SELECT COUNT(*) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'warn' AND c.severity = 'low') AS low_warn
+           FROM enrollments e LEFT JOIN machines m ON m.install_id = e.install_id LEFT JOIN roles r ON r.id = e.role_id`;
 
 export const SCORE = { ok: 100, attentionGrace: 90, failingGrace: 70, none: 0 } as const;
 
@@ -124,12 +132,7 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
   const rows = serials.length || emails.length
     ? (
         await env.DB.prepare(
-          `SELECT e.install_id, e.email, COALESCE(m.hostname, e.hostname) AS hostname, COALESCE(m.serial, e.serial) AS serial,
-                  e.revoked_at, m.last_seen, e.enrolled_at, m.fail, m.warn, m.error, m.compromised_since, r.policy,
-                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'fail') AS failing_since,
-                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND (c.status = 'error' OR (c.status = 'warn' AND COALESCE(c.severity, '') <> 'low'))) AS attention_since,
-                  (SELECT COUNT(*) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'warn' AND c.severity = 'low') AS low_warn
-           FROM enrollments e LEFT JOIN machines m ON m.install_id = e.install_id LEFT JOIN roles r ON r.id = e.role_id
+          `${CANDIDATE_SELECT}
            WHERE upper(COALESCE(m.serial, e.serial)) IN (SELECT value FROM json_each(?1))
               OR lower(e.email) IN (SELECT value FROM json_each(?2))`,
         ).bind(JSON.stringify(serials), JSON.stringify(emails)).all<Candidate>()

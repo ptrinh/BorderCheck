@@ -405,3 +405,29 @@ path and policy, and the portal's `POSTURE_ACCESS_AUD` / `POSTURE_CLIENT_ID`.
   request, so an open session does not keep a machine in; a SaaS application is only checked at sign-in.
 - Applications that sign people in with Google directly (not through Access) are not covered: put them behind
   Access first.
+
+## Tailscale
+
+Cloudflare Access covers what is opened in a browser. For what goes over a tailnet (SSH, databases, anything
+else), the portal can give Tailscale the same score: a machine that runs Tailscale reports its node ID (from
+v0.5.31), and the portal sets the custom device posture attribute `custom:bordercheckScore` (0 to 100, as
+[above](#how-the-score-works)) on that node, at once when the machine reports and again every hour.
+
+1. In the Tailscale admin console, **Settings → OAuth clients**, create a client with the scope
+   **Devices → Posture attributes: write**. Copy its secret (`tskey-client-…`).
+2. Give it to the portal: `npx wrangler secret put TAILSCALE_OAUTH`. Several tailnets: their secrets, comma
+   separated. A node is looked for on each; a machine whose Tailscale is on some other tailnet is left alone.
+3. In the tailnet's access rules, define the posture and require it where it should count:
+
+   ```json
+   "postures": { "posture:bordercheck": ["custom:bordercheckScore >= 60"] },
+   "grants": [
+     { "src": ["group:staff"], "srcPosture": ["posture:bordercheck"], "dst": ["tag:server"], "ip": ["22", "5432"] }
+   ]
+   ```
+
+The attribute is set to expire three hours later and is renewed every hour. If the portal stops, or the machine
+is deleted from it, the attribute runs out and the posture stops matching: it fails closed. A node that never
+had the attribute (BorderCheck not installed, or older than v0.5.31) does not match either, so add the
+requirement only once the machines that need access report a node ID. Device posture is a paid Tailscale
+feature on some plans: check yours.

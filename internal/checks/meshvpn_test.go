@@ -302,3 +302,17 @@ func TestTailscaleRunningMac(t *testing.T) {
 		}
 	}
 }
+
+func TestTailscaleNodeOf(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"Self":{"ID":"nkTjaMYHSB21CNTRL","HostName":"x"}}`: "nkTjaMYHSB21CNTRL",
+		`{"Self":{"ID":"a b"}}`:                              "",
+		`{"Self":{"ID":"../device/x"}}`:                      "",
+		`{"Self":{}}`:                                        "",
+		`not json`:                                           "",
+	} {
+		if got := tailscaleNodeOf(in); got != want {
+			t.Errorf("tailscaleNodeOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

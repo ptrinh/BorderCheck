@@ -33,6 +33,8 @@ export interface Env {
   BLOCKED_APP_DOMAINS?: string;
   BLOCKED_RELAYS?: string;
   BLOCKED_RELAY_SECRET?: string;
+  // Tailscale device posture (tailscale.ts): OAuth client secrets, one per tailnet, comma separated (wrangler secret).
+  TAILSCALE_OAUTH?: string;
   // The AUD tag of the Access application in front of /test and /passed (blocked.ts). Unset: those paths answer 404.
   PASSED_ACCESS_AUD?: string;
   DASHBOARD_URL?: string; // e.g. https://bordercheck.domain.com, for links in alerts
