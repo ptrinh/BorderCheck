@@ -34,7 +34,8 @@ func TestRunForSaysWhenItTimedOut(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "no answer within 1 seconds") || !NoAnswer(err) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := RunFor(context.Background(), time.Second, "sh", "-c", "exit 3"); err == nil || NoAnswer(err) {
+	// A generous limit where the command is meant to answer: a loaded Windows runner takes over a second to start sh.
+	if _, err := RunFor(context.Background(), 10*time.Second, "sh", "-c", "exit 3"); err == nil || NoAnswer(err) {
 		t.Fatalf("a command that fails is not a command that did not answer: %v", err)
 	}
 }
@@ -44,8 +45,8 @@ func TestRunForTriesOnceMore(t *testing.T) {
 	retryPause = 10 * time.Millisecond
 	// Hangs the first time, answers the second.
 	mark := filepath.Join(t.TempDir(), "ran")
-	script := `if [ -e "$1" ]; then echo ok; else : > "$1"; sleep 5; fi`
-	out, err := RunFor(context.Background(), time.Second, "sh", "-c", script, "sh", mark)
+	script := `if [ -e "$1" ]; then echo ok; else : > "$1"; sleep 30; fi`
+	out, err := RunFor(context.Background(), 4*time.Second, "sh", "-c", script, "sh", mark)
 	if err != nil || strings.TrimSpace(out) != "ok" {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
