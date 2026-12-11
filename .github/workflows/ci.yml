@@ -5,6 +5,23 @@ on:
   pull_request:
 
 jobs:
+  # The portal (Cloudflare Worker): types and its tests, in workerd.
+  portal:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: receiver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: receiver/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
   test:
     strategy:
       matrix:
