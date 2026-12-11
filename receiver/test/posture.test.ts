@@ -390,9 +390,9 @@ describe("/blocked with a recognised certificate: the computer's own result", ()
     const f = await open("d-fine");
     expect(f).toContain("Nothing here takes access away"); // a low warning does not count, and is still listed
     // The computer passes, so it is the account: a way to sign out and choose another, steps 1 to 4 dimmed.
-    expect(f).toContain("So it is the account");
-    expect(f).toContain(`<a class="btn primary" href="https://${TEAM}/cdn-cgi/access/logout">`);
-    expect(f.match(/<li class="off">/g)?.length).toBe(4);
+    expect(f).toContain("Nothing is wrong that this page can see");
+    expect(f).not.toContain("So it is the account");
+    expect(f.match(/<li class="off">/g)?.length).toBe(5);
     expect(b).not.toContain("/cdn-cgi/access/logout");
 
     // The application's two deny URLs told apart. Refused before sign-in, yet recognised here and passing:
@@ -407,12 +407,25 @@ describe("/blocked with a recognised certificate: the computer's own result", ()
     expect(dv).not.toContain("So it is the account");
     expect(dv).not.toContain("/cdn-cgi/access/logout");
     expect(dv.match(/<li class="off">/g)?.length).toBe(4);
-    expect(await openWhy("d-fine", "account")).toContain("So it is the account");
+    const acc = await openWhy("d-fine", "account");
+    expect(acc).toContain("So it is the account");
+    expect(acc).toContain(`<a class="btn primary" href="https://${TEAM}/cdn-cgi/access/logout">`);
+    expect(acc.match(/<li class="off">/g)?.length).toBe(4);
+    // The application the person had opened, when it is on one of the organisation's domains: sign-out returns to it.
+    const back = async (orig: string) => {
+      const req = new Request(`${BASE}/blocked?why=account&original_url=${encodeURIComponent(orig)}`);
+      Object.defineProperty(req, "cf", { value: { tlsClientAuth: { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: "CN=d-fine" } } });
+      return (await call(req, { ...env, ...M, BLOCKED_APP_DOMAINS: "example.com, example.dev" })).text();
+    };
+    expect(await back("app.example.dev/a/b")).toContain(`/cdn-cgi/access/logout?returnTo=${encodeURIComponent("https://app.example.dev/a/b")}"`);
+    for (const evil of ["evil.test/x", "example.com.evil.test", "notexample.com", "app.example.dev/?q=1", "app.example.dev/\"><script>"]) {
+      expect(await back(evil)).toContain(`/cdn-cgi/access/logout">`);
+    }
     const failing = await openWhy("d-bad", "account");
     expect(failing).toContain("So it is the account");
     expect(failing).toContain("/cdn-cgi/access/logout");
     expect(await openWhy("d-bad", "device")).not.toContain("So it is the account");
-    expect(await openWhy("d-fine", "nonsense")).toContain("So it is the account"); // not told apart: as before
+    expect(await openWhy("d-fine", "nonsense")).not.toContain("So it is the account"); // not told apart: no guess
     expect(f).toContain("<code class=\"muted\">updates</code>");
     expect(await open("d-none")).toContain("No BorderCheck install matches this computer");
 
@@ -435,11 +448,11 @@ describe("/blocked through a relay: another organisation's certificates", () => 
     BLOCKED_RELAYS: JSON.stringify([{ account: ACCT, host: "bordercheck.other.example", team: "other.cloudflareaccess.com" }]),
     BLOCKED_RELAY_SECRET: SECRET,
   };
-  const relayed = async (tls: Record<string, string>, o: { secret?: string; t?: number; host?: string } = {}) => {
+  const relayed = async (tls: Record<string, string>, o: { secret?: string; t?: number; host?: string; why?: string } = {}) => {
     const body = JSON.stringify({ a: ACCT, h: o.host ?? "bordercheck.other.example", t: o.t ?? Date.now(), tls });
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(o.secret ?? SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    return call(new Request(`https://portal.example.workers.dev/blocked?account_id=${ACCT}`, { headers: { "x-bordercheck-relay": body, "x-bordercheck-relay-sig": sig } }), { ...env, ...R });
+    return call(new Request(`https://portal.example.workers.dev/blocked?${o.why ? `why=${o.why}&` : ""}account_id=${ACCT}`, { headers: { "x-bordercheck-relay": body, "x-bordercheck-relay-sig": sig } }), { ...env, ...R });
   };
   const ok = { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: "CN=dev-9" };
 
@@ -456,7 +469,7 @@ describe("/blocked through a relay: another organisation's certificates", () => 
     const m = await enrolled("other@domain.com", "Dev");
     await post(report(host("C02OTHER", "other-mbp"), [result("firewall", "pass")]), { token: m.token });
     await ask([dev("dev-9", { serial_number: "C02OTHER" })]);
-    const page = await relayed(ok);
+    const page = await relayed(ok, { why: "account" });
     expect(page.status).toBe(403);
     const body = await page.text();
     expect(body).toContain("<code>dev-9</code>");

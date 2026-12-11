@@ -90,6 +90,8 @@ export const zh: Catalog = {
   "blocked.recognisedPasses": "[b]已识别这台电脑[/b]（设备 [code]{device}[/code]），且它的 BorderCheck 检查结果合格。",
   "blocked.accountCause": "[b]所以原因在账号。[/b]该应用不允许你登录所用的邮箱进入：你可能选了个人账号，或另一家公司的账号。请退出登录，重新打开应用并选择正确的工作账号。",
   "blocked.notSentToApp": "[b]应用没有从浏览器收到这台电脑的识别信息[/b]，尽管这台电脑合格。请完全退出浏览器（Mac 上按 [kbd]Cmd+Q[/kbd]），重新打开应用，在浏览器询问时选择名称是一长串设备 ID 的证书并点击确定。在那里点击取消正是造成这种情况的原因。反复出现：请告知 IT。",
+  "blocked.passesHere": "[b]本页没有发现任何问题。[/b]请重新打开应用；如果应用拒绝你，你会回到这里，本页会说明原因。",
+  "blocked.openApp": "重新打开应用",
   "blocked.signOut": "退出登录以选择其他账号",
   "blocked.signOutHint": "然后重新打开应用。账号正确仍被拒绝？请让 IT 把你的邮箱加入该应用。",
   "blocked.warp": "[b]Cloudflare One (WARP)[/b] 已安装在这台电脑上，已用工作邮箱登录，并显示 Connected。",

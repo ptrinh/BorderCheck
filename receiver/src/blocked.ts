@@ -169,6 +169,13 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
   // apart ("…/blocked?why=account" for custom_deny_url, "?why=device" for
   // custom_non_identity_deny_url). "account": Access knew the person and no
   // policy lets them in. "device": it refused before asking who they are.
+  // original_url: what the person had opened ("host/path", no scheme). Used
+  // for links only when its host is one of BLOCKED_APP_DOMAINS or under one:
+  // anyone can write this page's query string.
+  const orig = url.searchParams.get("original_url") ?? "";
+  const origHost = /^([a-z0-9-]+\.)+[a-z]{2,}(\/[A-Za-z0-9._~\/%-]{0,200})?$/.test(orig) ? orig.split("/")[0] : "";
+  const mineApps = (env.BLOCKED_APP_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+  const app = origHost && mineApps.some((d) => origHost === d || origHost.endsWith("." + d)) ? `https://${orig}` : "";
   const why = ["account", "device"].includes(url.searchParams.get("why") ?? "") ? (url.searchParams.get("why") as "account" | "device") : "";
   // The diagnosis needs a hostname where browsers present the certificate:
   // go there at once, with what Cloudflare said about the refusal. An
@@ -182,6 +189,7 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
     if (there && there !== url.hostname) {
       const to = new URL(`https://${there}/blocked`);
       if (why) to.searchParams.set("why", why);
+      if (app) to.searchParams.set("original_url", orig);
       for (const k of ["account_id", "kid"]) if (hex(k)) to.searchParams.set(k, hex(k));
       return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "no-store" } });
     }
@@ -198,16 +206,26 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
   // The computer passes: what is left is the account. The way out is to sign
   // out of Access and choose the account the application lets in.
   const team = relay ? relay.entry.team : HOSTNAME.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
-  const signOut = team ? html`<div class="diag"><a class="btn primary" href="https://${team}/cdn-cgi/access/logout">${L.t("blocked.signOut")}</a><p class="muted small">${L.t("blocked.signOutHint")}</p></div>` : "";
+  // returnTo: Access then goes back to the application, which asks who it is again.
+  const signOut = team ? html`<div class="diag"><a class="btn primary" href="https://${team}/cdn-cgi/access/logout${app ? `?returnTo=${encodeURIComponent(app)}` : ""}">${L.t("blocked.signOut")}</a><p class="muted small">${L.t("blocked.signOutHint")}</p></div>` : "";
   // What is left when the computer is recognised here and passes. Access
   // said it refused the account: the account. It said it refused before
   // that: this browser did not identify the computer to the application
-  // itself (it did here). It did not say: the account is the likelier.
-  const isAccount = !otherTeam && (why === "account" || (why === "" && own.passes));
+  // itself (it did here). It did not say (the page was opened or reloaded by
+  // hand): nothing is wrong that this page can see; the application will say.
+  const isAccount = !otherTeam && why === "account";
   const notSent = !otherTeam && why === "device" && own.passes;
-  const accountNote = isAccount ? html`${note(L.t("blocked.accountCause"), "s-warn")}${signOut}` : notSent ? note(L.t("blocked.notSentToApp"), "s-warn") : "";
+  const fine = !otherTeam && why === "" && own.passes;
+  const openApp = app ? html`<div class="diag"><a class="btn primary" href="${app}">${L.t("blocked.openApp")}</a></div>` : "";
+  const accountNote = isAccount
+    ? html`${note(L.t("blocked.accountCause"), "s-warn")}${signOut}`
+    : notSent
+      ? note(L.t("blocked.notSentToApp"), "s-warn")
+      : fine
+        ? html`${note(L.t("blocked.passesHere"), "s-pass")}${openApp}`
+        : "";
   const found =
-    isAccount && why === "account"
+    isAccount
       ? html`${cert?.state === "ok" ? note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognisedHere", { device: cert.device }), "s-pass") : ""}${accountNote}`
       : cert?.state === "none"
         ? note(L.t("blocked.noCert"), "s-warn")
@@ -219,7 +237,7 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
               : html`${note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognised", { device: cert.device }), "s-pass")}${accountNote}`
             : "";
   // The steps the finding rules out are dimmed, not removed: it is one request's view.
-  const off = (n: number) => (otherTeam ? false : notSent ? n !== 2 : isAccount && (why === "account" || cert?.state === "ok") ? n <= 4 : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
+  const off = (n: number) => (otherTeam ? false : notSent ? n !== 2 : isAccount ? n <= 4 : fine ? true : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
   const step = (n: number, body: unknown) => html`<li${off(n) ? html` class="off"` : ""}><span>${body}</span></li>`;
   const body = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.h1")}</h1>
 <p class="lead">${L.t(cert ? "blocked.leadSeen" : "blocked.lead")}</p>

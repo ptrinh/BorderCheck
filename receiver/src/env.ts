@@ -28,6 +28,9 @@ export interface Env {
   BLOCKED_MTLS_ACCOUNT?: string;
   // Other organisations' diagnosis hostnames (blocked.ts, receiver/relay): a JSON list of
   // {account, host, team}, and the secret their relays sign with (wrangler secret, 32+ characters).
+  // Domains the organisation's applications are on, comma separated ("example.com,example.dev"):
+  // /blocked links back to the application the person had opened only when it is on one of them.
+  BLOCKED_APP_DOMAINS?: string;
   BLOCKED_RELAYS?: string;
   BLOCKED_RELAY_SECRET?: string;
   // The AUD tag of the Access application in front of /test and /passed (blocked.ts). Unset: those paths answer 404.
