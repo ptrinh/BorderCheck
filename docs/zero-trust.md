@@ -288,7 +288,14 @@ the portal cannot be. Deploy the relay there (`receiver/relay`, a Worker of a fe
 that zone's mTLS hosts, give it the secret `RELAY_SECRET`, give the portal the same value as
 `BLOCKED_RELAY_SECRET`, and list it in the portal's `BLOCKED_RELAYS`
 (`[{"account": "<account ID>", "host": "<relay hostname>", "team": "<team>.cloudflareaccess.com"}]`). A person
-refused by that organisation's application is then sent to the relay's hostname and gets the same diagnosis. BorderCheck itself is not affected
+refused by that organisation's application is then sent to the relay's hostname and gets the same diagnosis.
+
+Give the application's two deny URLs a mark so the page knows which refusal it was: `…/blocked?why=account` for
+the custom deny URL (Access knew the person; no policy lets that account in) and `…/blocked?why=device` for the
+non-identity deny URL (refused before sign-in). Cloudflare keeps the mark when it redirects. A computer that is
+recognised on the diagnosis hostname and passes is then told either that it is the account, with Access's
+sign-out, or that the browser did not identify the computer to the application itself (quit the browser and
+choose the certificate). Without the mark the page assumes the account. BorderCheck itself is not affected
 as long as machines report to the other hostname; a Go program is not asked for a certificate either way.
 
 ### One link for people to try: `/test`
