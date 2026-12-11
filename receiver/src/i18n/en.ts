@@ -101,6 +101,7 @@ export const en = {
   "blocked.otherTeam": "[b]The application belongs to another company's Cloudflare team.[/b] The Cloudflare client on this computer is signed in to a different team, so that application does not know this computer, whatever BorderCheck says about it. A computer can be in one team at a time: sign the client in to that application's team, or ask its IT for an exception.",
   "blocked.recognisedPasses": "[b]This computer was recognised[/b] (device [code]{device}[/code]) and its BorderCheck result passes.",
   "blocked.accountCause": "[b]So it is the account.[/b] The application does not let in the email you signed in with: you may have chosen a personal account, or one from another company. Sign out, open the application again and choose your work account.",
+  "blocked.notSentToApp": "[b]The application did not get this computer's identification from your browser[/b], although the computer is fine. Quit the browser completely (on a Mac [kbd]Cmd+Q[/kbd]), open the application again and, when the browser asks, choose the certificate named with the long device ID and press OK. Pressing Cancel there is what causes this. It keeps happening: tell IT.",
   "blocked.signOut": "Sign out to choose another account",
   "blocked.signOutHint": "Then open the application again. The right account still refused? Ask IT to add your email to that application.",
   "blocked.warp": "[b]Cloudflare One (WARP)[/b] is installed on this computer, signed in with your work email, and says Connected.",

@@ -298,6 +298,8 @@ describe("/blocked on BLOCKED_MTLS_HOST: what this browser's client certificate 
     const res = await call(new Request("https://portal.example.workers.dev/blocked?kid=" + "a".repeat(64) + "&account_id=" + "b".repeat(32) + "&original_url=x.example%2F%22%3E"), { ...env, ...M });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe(`https://bordercheck.example.com/blocked?account_id=${"b".repeat(32)}&kid=${"a".repeat(64)}`);
+    const told = await call(new Request("https://portal.example.workers.dev/blocked?why=device&account_id=" + "b".repeat(32)), { ...env, ...M });
+    expect(told.headers.get("location")).toBe(`https://bordercheck.example.com/blocked?why=device&account_id=${"b".repeat(32)}`);
     // A value that is not a hostname is ignored: the page, no redirect.
     expect((await call(new Request("https://portal.example.workers.dev/blocked"), { ...env, ...E, BLOCKED_MTLS_HOST: "x/y\"><" })).status).toBe(403);
   });
@@ -392,6 +394,25 @@ describe("/blocked with a recognised certificate: the computer's own result", ()
     expect(f).toContain(`<a class="btn primary" href="https://${TEAM}/cdn-cgi/access/logout">`);
     expect(f.match(/<li class="off">/g)?.length).toBe(4);
     expect(b).not.toContain("/cdn-cgi/access/logout");
+
+    // The application's two deny URLs told apart. Refused before sign-in, yet recognised here and passing:
+    // the browser did not identify the computer to the application. Refused after: the account, whatever else.
+    const openWhy = async (device: string, why: string) => {
+      const req = new Request(`${BASE}/blocked?why=${why}`);
+      Object.defineProperty(req, "cf", { value: { tlsClientAuth: { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: `CN=${device}` } } });
+      return (await call(req, { ...env, ...M })).text();
+    };
+    const dv = await openWhy("d-fine", "device");
+    expect(dv).toContain("did not get this computer");
+    expect(dv).not.toContain("So it is the account");
+    expect(dv).not.toContain("/cdn-cgi/access/logout");
+    expect(dv.match(/<li class="off">/g)?.length).toBe(4);
+    expect(await openWhy("d-fine", "account")).toContain("So it is the account");
+    const failing = await openWhy("d-bad", "account");
+    expect(failing).toContain("So it is the account");
+    expect(failing).toContain("/cdn-cgi/access/logout");
+    expect(await openWhy("d-bad", "device")).not.toContain("So it is the account");
+    expect(await openWhy("d-fine", "nonsense")).toContain("So it is the account"); // not told apart: as before
     expect(f).toContain("<code class=\"muted\">updates</code>");
     expect(await open("d-none")).toContain("No BorderCheck install matches this computer");
 

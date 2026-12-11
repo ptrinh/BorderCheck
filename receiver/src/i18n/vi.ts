@@ -90,6 +90,7 @@ export const vi: Catalog = {
   "blocked.otherTeam": "[b]Ứng dụng này thuộc team Cloudflare của công ty khác.[/b] Cloudflare client trên máy đang đăng nhập vào một team khác, nên ứng dụng đó không biết máy này, dù kết quả BorderCheck của máy thế nào. Mỗi máy chỉ ở trong một team tại một thời điểm: hãy đăng nhập client vào team của ứng dụng đó, hoặc nhờ IT bên đó cấp ngoại lệ.",
   "blocked.recognisedPasses": "[b]Đã nhận ra máy này[/b] (thiết bị [code]{device}[/code]) và kết quả BorderCheck của máy đạt yêu cầu.",
   "blocked.accountCause": "[b]Vậy nguyên nhân là tài khoản.[/b] Ứng dụng không cho email bạn vừa đăng nhập vào: có thể bạn đã chọn tài khoản cá nhân hoặc tài khoản của công ty khác. Hãy đăng xuất, mở lại ứng dụng và chọn đúng tài khoản công ty.",
+  "blocked.notSentToApp": "[b]Ứng dụng không nhận được thông tin nhận diện máy từ trình duyệt[/b], dù máy này đạt yêu cầu. Hãy thoát hẳn trình duyệt (trên Mac bấm [kbd]Cmd+Q[/kbd]), mở lại ứng dụng và khi trình duyệt hỏi thì chọn chứng chỉ có tên là dãy ID thiết bị dài rồi bấm OK. Bấm Huỷ ở hộp đó chính là nguyên nhân. Vẫn lặp lại: báo IT.",
   "blocked.signOut": "Đăng xuất để chọn tài khoản khác",
   "blocked.signOutHint": "Sau đó mở lại ứng dụng. Đã đúng tài khoản mà vẫn bị từ chối? Nhờ IT thêm email của bạn vào ứng dụng đó.",
   "blocked.warp": "[b]Cloudflare One (WARP)[/b] đã cài trên máy này, đã đăng nhập bằng email công ty và đang hiện Connected.",

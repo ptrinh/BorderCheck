@@ -89,6 +89,7 @@ export const zh: Catalog = {
   "blocked.otherTeam": "[b]该应用属于另一家公司的 Cloudflare 团队。[/b]这台电脑上的 Cloudflare 客户端登录的是另一个团队，所以无论 BorderCheck 结果如何，该应用都不认识这台电脑。一台电脑同一时间只能加入一个团队：请让客户端登录该应用所属的团队，或请对方 IT 提供例外。",
   "blocked.recognisedPasses": "[b]已识别这台电脑[/b]（设备 [code]{device}[/code]），且它的 BorderCheck 检查结果合格。",
   "blocked.accountCause": "[b]所以原因在账号。[/b]该应用不允许你登录所用的邮箱进入：你可能选了个人账号，或另一家公司的账号。请退出登录，重新打开应用并选择正确的工作账号。",
+  "blocked.notSentToApp": "[b]应用没有从浏览器收到这台电脑的识别信息[/b]，尽管这台电脑合格。请完全退出浏览器（Mac 上按 [kbd]Cmd+Q[/kbd]），重新打开应用，在浏览器询问时选择名称是一长串设备 ID 的证书并点击确定。在那里点击取消正是造成这种情况的原因。反复出现：请告知 IT。",
   "blocked.signOut": "退出登录以选择其他账号",
   "blocked.signOutHint": "然后重新打开应用。账号正确仍被拒绝？请让 IT 把你的邮箱加入该应用。",
   "blocked.warp": "[b]Cloudflare One (WARP)[/b] 已安装在这台电脑上，已用工作邮箱登录，并显示 Connected。",

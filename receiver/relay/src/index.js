@@ -47,6 +47,8 @@ export default {
       const v = url.searchParams.get(k) ?? "";
       if (/^[0-9a-f]{32,64}$/.test(v)) to.searchParams.set(k, v);
     }
+    const why = url.searchParams.get("why");
+    if (why === "account" || why === "device") to.searchParams.set("why", why);
     const headers = { "x-bordercheck-relay": body, "x-bordercheck-relay-sig": sig };
     for (const h of ["accept-language", "cookie", "user-agent"]) if (req.headers.get(h)) headers[h] = req.headers.get(h);
     const res = await fetch(to, { method: req.method, headers, redirect: "manual" });
