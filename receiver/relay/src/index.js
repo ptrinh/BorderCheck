@@ -17,7 +17,10 @@ export default {
     // The page's language switcher posts here: the portal's own /lang refuses
     // a form from another origin, so the cookie is set on this hostname.
     if (url.pathname === "/lang" && req.method === "POST") {
-      if (req.headers.get("origin") !== url.origin) return new Response("cross-site request refused", { status: 403 });
+      // A page with "referrer-policy: no-referrer" posts with "Origin: null": then the browser's own word counts.
+      const origin = req.headers.get("origin");
+      const same = origin && origin !== "null" ? origin === url.origin : req.headers.get("sec-fetch-site") === "same-origin";
+      if (!same) return new Response("cross-site request refused", { status: 403 });
       const lang = (await req.formData()).get("lang");
       if (!LANGS.includes(lang)) return new Response("unknown language", { status: 400 });
       return new Response(null, {
