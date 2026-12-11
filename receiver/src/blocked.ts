@@ -35,7 +35,10 @@ export type Cert = { state: "none" } | { state: "rejected"; why: string } | { st
 // certOf reads what Cloudflare's edge says about the client certificate
 // (request.cf.tlsClientAuth). Anything unexpected reads as "none".
 export function certOf(req: Request): Cert {
-  const t = (req as { cf?: { tlsClientAuth?: Record<string, unknown> } }).cf?.tlsClientAuth;
+  return certFrom((req as { cf?: { tlsClientAuth?: Record<string, unknown> } }).cf?.tlsClientAuth);
+}
+
+function certFrom(t: Record<string, unknown> | undefined): Cert {
   const s = (v: unknown) => (typeof v === "string" ? v : "");
   if (!t || s(t.certPresented) !== "1") return { state: "none" };
   const verified = s(t.certVerified);
@@ -109,6 +112,52 @@ ${clean ? note(L.t("own.clean"), "s-pass") : ""}${problems.map((r) => resultCard
   return { body, passes: clean && !silent && !row.compromised_since };
 }
 
+// Relays: another Zero Trust organisation's device certificates are verified
+// only on a hostname of its own account, which this Worker cannot be on. A
+// small Worker there (receiver/relay) reads request.cf.tlsClientAuth and
+// fetches this page with it, signed with BLOCKED_RELAY_SECRET. BLOCKED_RELAYS
+// lists them: [{"account": "<32 hex>", "host": "bordercheck.example.org",
+// "team": "example.cloudflareaccess.com"}].
+interface Relay {
+  account: string;
+  host: string;
+  team: string;
+}
+const HOSTNAME = /^[a-z0-9.-]{1,253}$/;
+function relayList(env: Env): Relay[] {
+  try {
+    const v: unknown = JSON.parse(env.BLOCKED_RELAYS || "[]");
+    if (!Array.isArray(v)) return [];
+    return v.filter(
+      (r): r is Relay => !!r && typeof r === "object" && /^[0-9a-f]{32}$/.test(r.account) && HOSTNAME.test(r.host) && HOSTNAME.test(r.team),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const RELAY_MAX_AGE = 60_000;
+// relayOf: what a relay said about the certificate, if the signature is this
+// portal's secret's, it is fresh, and it names a listed relay. Otherwise null.
+async function relayOf(req: Request, env: Env, relays: Relay[], now: number): Promise<{ entry: Relay; tls: Record<string, unknown> } | null> {
+  const body = req.headers.get("x-bordercheck-relay") ?? "";
+  const sig = req.headers.get("x-bordercheck-relay-sig") ?? "";
+  if (!env.BLOCKED_RELAY_SECRET || env.BLOCKED_RELAY_SECRET.length < 32 || !body || body.length > 4096 || !/^[0-9a-f]{64}$/.test(sig)) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.BLOCKED_RELAY_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const raw = new Uint8Array(sig.match(/../g)!.map((h) => parseInt(h, 16)));
+  if (!(await crypto.subtle.verify("HMAC", key, raw, enc.encode(body)))) return null;
+  try {
+    const p = JSON.parse(body) as { a?: unknown; h?: unknown; t?: unknown; tls?: unknown };
+    if (typeof p.t !== "number" || Math.abs(now - p.t) > RELAY_MAX_AGE) return null;
+    const entry = relays.find((r) => r.account === p.a && r.host === p.h);
+    if (!entry) return null;
+    return { entry, tls: p.tls && typeof p.tls === "object" ? (p.tls as Record<string, unknown>) : {} };
+  } catch {
+    return null;
+  }
+}
+
 export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.now()): Promise<Response> {
   if (!env.POSTURE_ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return json({ error: "not found" }, 404);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -116,25 +165,33 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
   // Cloudflare adds the refusing account's ID to the deny URL.
   const hex = (k: string) => (/^[0-9a-f]{32,64}$/.test(url.searchParams.get(k) ?? "") ? url.searchParams.get(k)! : "");
   const account = hex("account_id");
-  // The diagnosis needs the hostname where browsers present the certificate:
-  // go there at once, with what Cloudflare said about the refusal.
-  if (mtlsHost(env) && !seesCert(req, env)) {
-    const to = new URL(`https://${mtlsHost(env)}/blocked`);
-    for (const k of ["account_id", "kid"]) if (hex(k)) to.searchParams.set(k, hex(k));
-    return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "no-store" } });
+  // The diagnosis needs a hostname where browsers present the certificate:
+  // go there at once, with what Cloudflare said about the refusal. An
+  // application of an organisation with a relay: the relay's hostname. A
+  // request that came through a relay is never sent on, whatever it carries.
+  const relays = relayList(env);
+  const viaRelay = req.headers.has("x-bordercheck-relay");
+  const relay = viaRelay ? await relayOf(req, env, relays, now) : null;
+  if (!viaRelay) {
+    const there = relays.find((r) => r.account === account)?.host ?? (mtlsHost(env) && !seesCert(req, env) ? mtlsHost(env) : "");
+    if (there && there !== url.hostname) {
+      const to = new URL(`https://${there}/blocked`);
+      for (const k of ["account_id", "kid"]) if (hex(k)) to.searchParams.set(k, hex(k));
+      return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "no-store" } });
+    }
   }
   // otherTeam: the application is in another Zero Trust organisation than the
-  // one whose device certificates this hostname verifies. A certificate seen
-  // here then belongs to a computer signed in to this team, which that
+  // one whose device certificates were verified here. A certificate seen
+  // then belongs to a computer signed in to this team, which that
   // application does not know; none seen says nothing about it.
-  const mine = /^[0-9a-f]{32}$/.test(env.BLOCKED_MTLS_ACCOUNT ?? "") ? env.BLOCKED_MTLS_ACCOUNT! : "";
+  const mine = relay ? relay.entry.account : viaRelay ? "" : /^[0-9a-f]{32}$/.test(env.BLOCKED_MTLS_ACCOUNT ?? "") ? env.BLOCKED_MTLS_ACCOUNT! : "";
   const otherTeam = !!account && !!mine && account !== mine;
-  const seen = seesCert(req, env) ? certOf(req) : undefined;
+  const seen = relay ? certFrom(relay.tls) : !viaRelay && seesCert(req, env) ? certOf(req) : undefined;
   const cert = otherTeam && seen?.state !== "ok" ? undefined : seen;
   const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : { body: "", passes: false };
   // The computer passes: what is left is the account. The way out is to sign
   // out of Access and choose the account the application lets in.
-  const team = /^[a-z0-9.-]{1,253}$/.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
+  const team = relay ? relay.entry.team : HOSTNAME.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
   const accountNote = own.passes && !otherTeam
     ? html`${note(L.t("blocked.accountCause"), "s-warn")}${team ? html`<div class="diag"><a class="btn primary" href="https://${team}/cdn-cgi/access/logout">${L.t("blocked.signOut")}</a><p class="muted small">${L.t("blocked.signOutHint")}</p></div>` : ""}`
     : "";

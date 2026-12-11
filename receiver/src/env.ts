@@ -26,6 +26,10 @@ export interface Env {
   // The Cloudflare account (32 hex) whose device certificates that hostname verifies:
   // a refusal by an application of another account is then told apart.
   BLOCKED_MTLS_ACCOUNT?: string;
+  // Other organisations' diagnosis hostnames (blocked.ts, receiver/relay): a JSON list of
+  // {account, host, team}, and the secret their relays sign with (wrangler secret, 32+ characters).
+  BLOCKED_RELAYS?: string;
+  BLOCKED_RELAY_SECRET?: string;
   // The AUD tag of the Access application in front of /test and /passed (blocked.ts). Unset: those paths answer 404.
   PASSED_ACCESS_AUD?: string;
   DASHBOARD_URL?: string; // e.g. https://bordercheck.domain.com, for links in alerts

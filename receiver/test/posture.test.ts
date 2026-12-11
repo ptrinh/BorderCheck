@@ -403,3 +403,52 @@ describe("/blocked with a recognised certificate: the computer's own result", ()
     expect(await open("d-bad")).toContain("enrollment was revoked");
   });
 });
+
+describe("/blocked through a relay: another organisation's certificates", () => {
+  const ACCT = "e".repeat(32);
+  const SECRET = "s".repeat(40);
+  const R = {
+    ...E,
+    BLOCKED_MTLS_HOST: "bordercheck.example.com",
+    BLOCKED_MTLS_ACCOUNT: "c".repeat(32),
+    BLOCKED_RELAYS: JSON.stringify([{ account: ACCT, host: "bordercheck.other.example", team: "other.cloudflareaccess.com" }]),
+    BLOCKED_RELAY_SECRET: SECRET,
+  };
+  const relayed = async (tls: Record<string, string>, o: { secret?: string; t?: number; host?: string } = {}) => {
+    const body = JSON.stringify({ a: ACCT, h: o.host ?? "bordercheck.other.example", t: o.t ?? Date.now(), tls });
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(o.secret ?? SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return call(new Request(`https://portal.example.workers.dev/blocked?account_id=${ACCT}`, { headers: { "x-bordercheck-relay": body, "x-bordercheck-relay-sig": sig } }), { ...env, ...R });
+  };
+  const ok = { certPresented: "1", certVerified: "SUCCESS", certSubjectDN: "CN=dev-9" };
+
+  it("a refusal by that organisation's application goes to its relay, from either hostname", async () => {
+    for (const h of ["https://portal.example.workers.dev", BASE]) {
+      const res = await call(new Request(`${h}/blocked?account_id=${ACCT}`), { ...env, ...R });
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe(`https://bordercheck.other.example/blocked?account_id=${ACCT}`);
+    }
+  });
+
+  it("a signed result is the diagnosis, with that team's sign-out; anything else is the plain list and never a redirect", async () => {
+    stubCerts();
+    const m = await enrolled("other@domain.com", "Dev");
+    await post(report(host("C02OTHER", "other-mbp"), [result("firewall", "pass")]), { token: m.token });
+    await ask([dev("dev-9", { serial_number: "C02OTHER" })]);
+    const page = await relayed(ok);
+    expect(page.status).toBe(403);
+    const body = await page.text();
+    expect(body).toContain("<code>dev-9</code>");
+    expect(body).toContain("other-mbp");
+    expect(body).toContain('href="https://other.cloudflareaccess.com/cdn-cgi/access/logout"');
+    expect(body).not.toContain("another company's Cloudflare team");
+    expect(await (await relayed({ certPresented: "0", certVerified: "NONE" })).text()).toContain("did not send this computer");
+
+    for (const bad of [await relayed(ok, { secret: "x".repeat(40) }), await relayed(ok, { t: Date.now() - 5 * 60_000 }), await relayed(ok, { host: "evil.example" })]) {
+      expect(bad.status).toBe(403);
+      const t = await bad.text();
+      expect(t).not.toContain("dev-9");
+      expect(t).not.toContain("did not send this computer");
+    }
+  });
+});

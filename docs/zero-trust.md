@@ -281,7 +281,14 @@ BorderCheck's result or the account: the page shows the computer's own result, a
 access away it says it is the account and offers Access's sign-out). Opened on the portal's other hostname
 (`<name>.workers.dev`), the page redirects to the mTLS hostname at once. Set `BLOCKED_MTLS_ACCOUNT` to that
 hostname's Cloudflare account ID when several Zero Trust organisations use one portal: a computer refused by
-another organisation's application is then told its client is signed in to a different team. BorderCheck itself is not affected
+another organisation's application is then told its client is signed in to a different team.
+
+A second organisation's device certificates are verified only on a hostname of its own Cloudflare account, where
+the portal cannot be. Deploy the relay there (`receiver/relay`, a Worker of a few lines): put its hostname in
+that zone's mTLS hosts, give it the secret `RELAY_SECRET`, give the portal the same value as
+`BLOCKED_RELAY_SECRET`, and list it in the portal's `BLOCKED_RELAYS`
+(`[{"account": "<account ID>", "host": "<relay hostname>", "team": "<team>.cloudflareaccess.com"}]`). A person
+refused by that organisation's application is then sent to the relay's hostname and gets the same diagnosis. BorderCheck itself is not affected
 as long as machines report to the other hostname; a Go program is not asked for a certificate either way.
 
 ### One link for people to try: `/test`
