@@ -67,7 +67,7 @@ func allWith(p policy.Policy, local Local, includeDisabled bool) []check.Check {
 			}}, c.Firewall.Common},
 		{check.Check{ID: "disk-encryption", Title: "Disk is encrypted", Run: diskEncryption}, c.DiskEncryption},
 		{check.Check{ID: "listeners", Title: "Nothing listens beyond localhost",
-			Run: func(ctx context.Context) check.Result { return listeners(ctx, c.Listeners) }}, c.Listeners.Common},
+			Run: func(ctx context.Context) check.Result { return listeners(ctx, c.Listeners, c.RemoteAccess) }}, c.Listeners.Common},
 		{check.Check{ID: "mesh-vpn", Title: "Private networks block incoming connections", Run: meshVPN(c)}, c.MeshVPN.Common},
 		{check.Check{ID: "docker", Title: "Docker containers stay isolated",
 			Run: func(ctx context.Context) check.Result { return docker(ctx, c.Docker) }}, c.Docker.Common},

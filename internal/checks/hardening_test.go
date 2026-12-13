@@ -550,3 +550,18 @@ func TestRemoteAccessInternal(t *testing.T) {
 		t.Errorf("windows internal: %s %q", r.Status, r.Summary)
 	}
 }
+
+func TestListenersLeaveRemotePorts(t *testing.T) {
+	ls := []listener{{Addr: "0.0.0.0", Port: "3389"}, {Proc: "sshd", Addr: "0.0.0.0", Port: "22"}, {Proc: "x", Addr: "0.0.0.0", Port: "5901"}}
+	got := withoutRemotePorts(ls, policy.RemoteAccess{Allow: []string{"guest"}, Internal: []string{"rdp"}})
+	if len(got) != 2 || got[0].Port != "22" || got[1].Port != "5901" {
+		t.Errorf("internal rdp: %v", got)
+	}
+	if got := withoutRemotePorts(ls, policy.RemoteAccess{Allow: []string{"ssh", "screen-sharing"}}); len(got) != 1 || got[0].Port != "3389" {
+		t.Errorf("allow ssh, screen-sharing: %v", got)
+	}
+	off := false
+	if got := withoutRemotePorts(ls, policy.RemoteAccess{Common: policy.Common{Enabled: &off}, Allow: []string{"rdp"}}); len(got) != 3 {
+		t.Errorf("remote-access off: %v", got)
+	}
+}

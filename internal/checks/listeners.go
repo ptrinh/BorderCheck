@@ -48,7 +48,7 @@ var listenerHints = map[string]string{
 	"kdeconnectd":           "KDE Connect",
 }
 
-func listeners(ctx context.Context, opts policy.Listeners) check.Result {
+func listeners(ctx context.Context, opts policy.Listeners, remote policy.RemoteAccess) check.Result {
 	ls, note, err := listListeners(ctx)
 	if errors.Is(err, errUnsupported) {
 		return unsupported()
@@ -56,6 +56,7 @@ func listeners(ctx context.Context, opts policy.Listeners) check.Result {
 	if err != nil {
 		return check.Errored(err)
 	}
+	ls = withoutRemotePorts(ls, remote)
 	return evalListenersWith(ls, note, opts.Allow, opts.InfoOnly)
 }
 
@@ -237,4 +238,28 @@ func evalListenersWith(ls []listener, note msg.Text, allow []policy.ListenerRule
 	return check.Result{Status: check.Warn, Severity: check.Medium, Evidence: exposed}.
 		WithSummary(append(msg.Of("listeners.exposed", "n", len(exposed)), note...)).
 		WithFix(msg.Of("listeners.fix"))
+}
+
+// withoutRemotePorts drops the listeners on the ports of services that
+// remote-access lets be on (its allow and internal lists), so one open door is
+// judged once, by the check that knows what it is. Nothing is dropped when
+// remote-access is turned off.
+func withoutRemotePorts(ls []listener, remote policy.RemoteAccess) []listener {
+	if !remote.IsEnabled() {
+		return ls
+	}
+	var out []listener
+	for _, l := range ls {
+		n, err := strconv.Atoi(l.Port)
+		covered := false
+		for id, r := range remotePorts {
+			if err == nil && n >= r[0] && n <= r[1] && (slices.Contains(remote.Allow, id) || slices.Contains(remote.Internal, id)) {
+				covered = true
+			}
+		}
+		if !covered {
+			out = append(out, l)
+		}
+	}
+	return out
 }

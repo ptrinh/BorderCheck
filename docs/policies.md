@@ -276,6 +276,9 @@ also shows ports held by system services on macOS.
 
 Example: `"allow": [{"process": "rapportd"}, {"process": "ControlCenter", "port": "7000"}]` (AirPlay Receiver).
 
+From v0.5.32, a port of a service that `remote-access` lets be on (its `allow` or `internal` list: SSH 22, RDP 3389,
+VNC 5900-5909, Remote Management 3283, WinRM 5985-5986) is left to that check and not reported here.
+
 ### mesh-vpn
 
 Private networks (mesh VPNs, overlay networks) put the laptop on a network whose other members can open
