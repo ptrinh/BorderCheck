@@ -129,7 +129,7 @@ func screenLockOS(ctx context.Context) (lockFacts, error) {
 
 var remoteUnits = []string{"ssh.service", "sshd.service", "ssh.socket", "sshd.socket", "xrdp.service", "gnome-remote-desktop.service"}
 
-func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
+func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, reachMarker, error) {
 	var ls []listener
 	for _, p := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
 		if b, err := os.ReadFile(p); err == nil {
@@ -157,5 +157,6 @@ func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
 		}
 	}
 	guestScript := hasFile("/usr/sbin/lightdm") && (hasFile("/usr/sbin/guest-account") || hasFile("/usr/share/lightdm/guest-session/setup.sh"))
-	return markReach(linuxRemoteServices(active, ls, lightdmGuest(confs, guestScript)), ls, localIPs()), notes, nil
+	mark := reachMarkerOf(ls)
+	return mark(linuxRemoteServices(active, ls, lightdmGuest(confs, guestScript))), notes, mark, nil
 }

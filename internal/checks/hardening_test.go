@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ptrinh/bordercheck/internal/check"
+	"github.com/ptrinh/bordercheck/internal/msg"
 	"github.com/ptrinh/bordercheck/internal/policy"
 )
 
@@ -563,5 +564,34 @@ func TestListenersLeaveRemotePorts(t *testing.T) {
 	off := false
 	if got := withoutRemotePorts(ls, policy.RemoteAccess{Common: policy.Common{Enabled: &off}, Allow: []string{"rdp"}}); len(got) != 3 {
 		t.Errorf("remote-access off: %v", got)
+	}
+}
+
+func TestRemoteAccessInternalMacAndVNC(t *testing.T) {
+	internal := []string{"rdp", "screen-sharing", "remote-management", "vnc"}
+	ns := "tcp4 0 0 *.5900 *.* LISTEN\ntcp4 0 0 *.3283 *.* LISTEN\n"
+	ls := parseNetstatListen(ns)
+	mac := func(local ...string) check.Result {
+		var ips []net.IP
+		for _, a := range local {
+			ips = append(ips, net.ParseIP(a))
+		}
+		svcs := markReach(macRemoteServices(`"com.apple.screensharing" => enabled`, ns, true, "false"), ls, ips)
+		return evalRemote(svcs, nil, []string{"guest"}, internal, nil)
+	}
+	if r := mac("192.168.1.5", "100.101.102.103"); r.Status != check.Warn || r.Severity != check.Low {
+		t.Errorf("mac on a LAN: %s/%s %q", r.Status, r.Severity, r.Summary)
+	}
+	if r := mac("100.101.102.103"); r.Status != check.Pass {
+		t.Errorf("mac on Tailscale only: %s %q", r.Status, r.Summary)
+	}
+	if r := mac("203.0.113.9"); r.Status != check.Fail {
+		t.Errorf("mac on a public address: %s %q", r.Status, r.Summary)
+	}
+	// Another vendor's VNC server, running: its port decides.
+	tool := []remoteService{{ID: "vnc", Name: "VNC server", On: true, Medium: true, Text: msg.Of("remote.on", "service", "VNC server")}}
+	vnc := []listener{{Addr: "100.101.102.103", Port: "5901"}}
+	if r := evalRemote(markReach(tool, vnc, nil), nil, nil, internal, nil); r.Status != check.Pass {
+		t.Errorf("vnc on the Tailscale address: %s %q", r.Status, r.Summary)
 	}
 }

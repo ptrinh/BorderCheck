@@ -370,7 +370,7 @@ type RemoteAccess struct {
 
 // RemoteAccessInternal are the names RemoteAccess.Internal accepts: the
 // services with a port to look at.
-var RemoteAccessInternal = []string{"ssh", "screen-sharing", "remote-management", "rdp", "winrm"}
+var RemoteAccessInternal = []string{"ssh", "screen-sharing", "remote-management", "rdp", "winrm", "vnc"}
 
 // MeshVPNTools are the names MeshVPN.Allow accepts.
 var MeshVPNTools = []string{"tailscale", "zerotier", "netbird", "wireguard", "nebula", "hamachi"}

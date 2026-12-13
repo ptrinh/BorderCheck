@@ -108,14 +108,14 @@ func macScreenSaverIdle(ctx context.Context) int {
 	return -1
 }
 
-func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
+func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, reachMarker, error) {
 	disabled, err := sysx.Run(ctx, "/bin/launchctl", "print-disabled", "system")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ns, err := sysx.Run(ctx, "/usr/sbin/netstat", "-an", "-p", "tcp")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ard := false
 	if b, err := os.ReadFile("/Library/Application Support/Apple/Remote Desktop/RemoteManagement.launchd"); err == nil {
@@ -123,5 +123,6 @@ func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
 	}
 	// Only the GuestEnabled key: the rest of this file can hold personal text.
 	guest, _ := sysx.Run(ctx, plutil, "-extract", "GuestEnabled", "raw", "-o", "-", "/Library/Preferences/com.apple.loginwindow.plist")
-	return markReach(macRemoteServices(disabled, ns, ard, guest), parseNetstatListen(ns), localIPs()), nil, nil
+	mark := reachMarkerOf(parseNetstatListen(ns))
+	return mark(macRemoteServices(disabled, ns, ard, guest)), nil, mark, nil
 }

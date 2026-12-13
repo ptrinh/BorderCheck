@@ -44,6 +44,15 @@ const (
 var remotePorts = map[string][2]int{
 	"ssh": {22, 22}, "rdp": {3389, 3389}, "screen-sharing": {5900, 5909},
 	"remote-management": {3283, 3283}, "winrm": {5985, 5986},
+	"vnc": {5900, 5909}, // other vendors' VNC servers (remotetools.go)
+}
+
+// reachMarker fills Reach from the listeners and addresses the OS code read.
+type reachMarker func([]remoteService) []remoteService
+
+func reachMarkerOf(ls []listener) reachMarker {
+	local := localIPs()
+	return func(svcs []remoteService) []remoteService { return markReach(svcs, ls, local) }
 }
 
 var tailnets = func() []*net.IPNet {
@@ -129,7 +138,7 @@ var remoteMedium = []string{"remote-apple-events", "guest"}
 
 func remoteAccess(opts policy.RemoteAccess) func(context.Context) check.Result {
 	return func(ctx context.Context) check.Result {
-		svcs, notes, err := remoteServicesOS(ctx)
+		svcs, notes, mark, err := remoteServicesOS(ctx)
 		if errors.Is(err, errUnsupported) {
 			return unsupported()
 		}
@@ -140,7 +149,7 @@ func remoteAccess(opts policy.RemoteAccess) func(context.Context) check.Result {
 		if opts.ThirdParty {
 			if raw, err := remoteToolsOS(ctx); err == nil {
 				t, inst, n := remoteTools(raw)
-				svcs, notes, installed = append(svcs, t...), append(notes, n...), inst
+				svcs, notes, installed = append(svcs, mark(t)...), append(notes, n...), inst
 			}
 		}
 		return evalRemote(svcs, notes, opts.Allow, opts.Internal, installed)

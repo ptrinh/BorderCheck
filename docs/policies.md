@@ -277,7 +277,7 @@ also shows ports held by system services on macOS.
 Example: `"allow": [{"process": "rapportd"}, {"process": "ControlCenter", "port": "7000"}]` (AirPlay Receiver).
 
 From v0.5.32, a port of a service that `remote-access` lets be on (its `allow` or `internal` list: SSH 22, RDP 3389,
-VNC 5900-5909, Remote Management 3283, WinRM 5985-5986) is left to that check and not reported here.
+VNC and Screen Sharing 5900-5909, Remote Management 3283, WinRM 5985-5986) is left to that check and not reported here.
 
 ### mesh-vpn
 
@@ -431,7 +431,7 @@ Never goes online.
 |---|---|---|
 | `allow` | `["guest"]` | Services that may be on: `ssh`, `screen-sharing`, `remote-management`, `remote-apple-events`, `rdp`, `winrm`, `guest`, and the remote-control apps `teamviewer`, `anydesk`, `rustdesk`, `chrome-remote-desktop`, `splashtop`, `screenconnect`, `vnc` (e.g. your organisation's official tool). A guest account is accepted by default; `"allow": []` reports it too. Allowed ones are listed as "on but allowed by policy". |
 | `third_party` | `true` | Also look for remote-control apps of other vendors (below). `false` judges the OS's own services only. |
-| `internal` | none | Services that may be on for the internal network only: `ssh`, `screen-sharing`, `remote-management`, `rdp`, `winrm`. See below. |
+| `internal` | none | Services that may be on for the internal network only: `ssh`, `screen-sharing`, `remote-management`, `rdp`, `winrm`, and `vnc` (other vendors' VNC servers, ports 5900-5909). See below. |
 
 `internal` judges a service that is on by where its port listens:
 

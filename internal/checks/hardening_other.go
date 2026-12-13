@@ -14,6 +14,6 @@ func browsersOS(context.Context) []browserInfo { return nil }
 
 func screenLockOS(context.Context) (lockFacts, error) { return lockFacts{}, errUnsupported }
 
-func remoteServicesOS(context.Context) ([]remoteService, msg.Text, error) {
-	return nil, nil, errUnsupported
+func remoteServicesOS(context.Context) ([]remoteService, msg.Text, reachMarker, error) {
+	return nil, nil, nil, errUnsupported
 }
