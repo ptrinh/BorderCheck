@@ -343,9 +343,14 @@ var Catalog = map[string]Entry{
 		"limit or less."),
 
 	// ---- remote-access ----
-	"remote.on":             s("{service} is on."),
-	"remote.off":            s("Off: {services}."),
-	"remote.allowed":        s("On but allowed by policy: {services}."),
+	"remote.on":       s("{service} is on."),
+	"remote.off":      s("Off: {services}."),
+	"remote.allowed":  s("On but allowed by policy: {services}."),
+	"remote.internal": s("On, reached over the internal network only (allowed by policy): {services}."),
+	"remote.lan":      s("{service} is on and open to whoever shares this computer's network."),
+	"remote.public":   s("{service} is on and this computer has a public address, so the Internet can reach it."),
+	"remote.fix.internalOnly": s("Keep {service} for the internal network only: make it listen on this computer's Tailscale " +
+		"address, or let the firewall accept it only from the Tailscale network (100.64.0.0/10). Or turn it off."),
 	"remote.note.noSystemd": s("Could not read systemd unit states; judged from open ports only."),
 	"remote.fix.macSharing": s("System Settings → General → Sharing → turn off {service}."),
 	"remote.fix.macGuest": s("System Settings → Users & Groups → Guest User → turn off \"Allow guests to log in to " +

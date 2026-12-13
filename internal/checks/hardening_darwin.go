@@ -123,5 +123,5 @@ func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
 	}
 	// Only the GuestEnabled key: the rest of this file can hold personal text.
 	guest, _ := sysx.Run(ctx, plutil, "-extract", "GuestEnabled", "raw", "-o", "-", "/Library/Preferences/com.apple.loginwindow.plist")
-	return macRemoteServices(disabled, ns, ard, guest), nil, nil
+	return markReach(macRemoteServices(disabled, ns, ard, guest), parseNetstatListen(ns), localIPs()), nil, nil
 }

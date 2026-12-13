@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALLOW_ALL_SITES_SINCE, atLeast, clientVersion, composePolicy, WARP_SINCE, validateRolePolicy } from "../src/roles";
+import { ALLOW_ALL_SITES_SINCE, REMOTE_INTERNAL_SINCE, atLeast, clientVersion, composePolicy, WARP_SINCE, validateRolePolicy } from "../src/roles";
 import { BASE, call } from "./helpers";
 import { enrolled, makeRole } from "./portal";
 
@@ -88,5 +88,23 @@ describe("extensions.allow_all_sites", () => {
     expect((await get("bordercheck/v0.5.24")).checks?.extensions?.allow_all_sites).toBeUndefined();
     expect((await get("bordercheck/v0.5.24")).checks?.extensions?.warn_all_sites).toBe(true);
     expect((await get("bordercheck/v0.5.25")).checks?.extensions?.allow_all_sites).toEqual(["ai-helper@*"]);
+  });
+});
+
+describe("remote-access.internal", () => {
+  it("is left out of the policy an older client gets", () => {
+    const RA = { allow: ["guest", "rdp"], internal: ["rdp"] };
+    const ra = (p: Record<string, unknown>) => (p.checks as Record<string, Record<string, unknown>>)["remote-access"];
+    const now = new Date("2026-12-13T12:00:00Z");
+    const role = { checks: { "remote-access": RA } };
+    const m = { install_id: "abc", email: "an@domain.com" };
+    expect(REMOTE_INTERNAL_SINCE).toEqual([0, 5, 32]);
+    for (const client of [null, [0, 5, 31]]) {
+      expect(ra(composePolicy(role, "Dev", m, [], BASE, now, client))).toEqual({ allow: ["guest", "rdp"] });
+    }
+    for (const client of [[0, 5, 32], "new" as const]) {
+      expect(ra(composePolicy(role, "Dev", m, [], BASE, now, client))).toEqual(RA);
+    }
+    expect(role.checks["remote-access"].internal).toEqual(["rdp"]); // the role itself is untouched
   });
 });

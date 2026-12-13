@@ -37,6 +37,9 @@ export const AI_INSTRUCTIONS_SINCE = [0, 5, 25];
 // ALLOW_ALL_SITES_SINCE is the first client that knows checks.extensions.allow_all_sites;
 // composePolicy leaves the field out of the policy an older client gets.
 export const ALLOW_ALL_SITES_SINCE = [0, 5, 25];
+// REMOTE_INTERNAL_SINCE is the first client that knows checks["remote-access"].internal;
+// composePolicy leaves the field out of the policy an older client gets.
+export const REMOTE_INTERNAL_SINCE = [0, 5, 32];
 const WARP_TEAM_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 
 // clientVersion reads "bordercheck/v0.5.21" from a User-Agent: the numbers, or
@@ -349,6 +352,9 @@ export function composePolicy(
   if (!atLeast(client, ALLOW_ALL_SITES_SINCE) && isObj(p.checks) && isObj(p.checks.extensions)) {
     delete p.checks.extensions.allow_all_sites;
   }
+  // Likewise checks["remote-access"].internal before REMOTE_INTERNAL_SINCE.
+  const remote = isObj(p.checks) ? p.checks["remote-access"] : undefined;
+  if (!atLeast(client, REMOTE_INTERNAL_SINCE) && isObj(remote)) delete remote.internal;
   if (typeof p.name !== "string" || !p.name) p.name = roleName;
   // For the portal only (posture.ts): a machine older than v0.5.19 would refuse a policy with it.
   delete p.access;

@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -503,5 +504,49 @@ func TestPolicyDefaultsForNewChecks(t *testing.T) {
 		if !ids[id] {
 			t.Errorf("%s missing from All", id)
 		}
+	}
+}
+
+func TestRemoteAccessInternal(t *testing.T) {
+	ip := func(s ...string) (ips []net.IP) {
+		for _, a := range s {
+			ips = append(ips, net.ParseIP(a))
+		}
+		return
+	}
+	rdp := func(ls []listener, local []net.IP) check.Result {
+		svcs := markReach(linuxRemoteServices(nil, ls, false), ls, local)
+		return evalRemote(svcs, nil, []string{"guest", "rdp"}, []string{"rdp"}, nil)
+	}
+	all := []listener{{Addr: "0.0.0.0", Port: "3389"}}
+	// Bound to the Tailscale address, or to every address of a machine that has only that one.
+	for _, r := range []check.Result{
+		rdp([]listener{{Addr: "100.101.102.103", Port: "3389"}}, ip("192.168.1.5", "203.0.113.9")),
+		rdp(all, ip("127.0.0.1", "100.101.102.103", "fd7a:115c:a1e0::1")),
+	} {
+		if r.Status != check.Pass || !strings.Contains(r.Summary, "internal network only") {
+			t.Errorf("internal only: %s %q", r.Status, r.Summary)
+		}
+	}
+	// Every address, private ones only: a low warning. A global IPv6 address counts the same.
+	for _, local := range [][]net.IP{ip("192.168.1.5", "100.101.102.103"), ip("10.0.0.2", "2001:db8::5"), nil} {
+		if r := rdp(all, local); r.Status != check.Warn || r.Severity != check.Low || r.Fix == "" {
+			t.Errorf("local network %v: %s/%s %q", local, r.Status, r.Severity, r.Summary)
+		}
+	}
+	// A public IPv4 address fails, even with rdp also in allow.
+	if r := rdp(all, ip("192.168.1.5", "203.0.113.9")); r.Status != check.Fail || !strings.Contains(r.Summary, "public address") {
+		t.Errorf("public: %s %q", r.Status, r.Summary)
+	}
+	// Without the internal list, allow decides as before.
+	svcs := markReach(linuxRemoteServices(nil, all, false), all, ip("203.0.113.9"))
+	if r := evalRemote(svcs, nil, []string{"rdp"}, nil, nil); r.Status != check.Pass {
+		t.Errorf("allow alone: %s %q", r.Status, r.Summary)
+	}
+	// Windows: listen_at carries the addresses.
+	kv := kvLines("rdp_deny=0\nlisten=3389\nlisten_at=::|3389,0.0.0.0|3389\nguest_disabled=True\n")
+	w := markReach(winRemoteServices(kv), winListeners(kv), ip("100.101.102.103"))
+	if r := evalRemote(w, nil, nil, []string{"rdp"}, nil); r.Status != check.Pass {
+		t.Errorf("windows internal: %s %q", r.Status, r.Summary)
 	}
 }

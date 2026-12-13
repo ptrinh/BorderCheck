@@ -28,6 +28,99 @@ type remoteService struct {
 	// remoteMedium) and the summary (otherwise remote.on).
 	High, Medium bool
 	Text         msg.Text
+	// Reach is who can get to the service's port, for the policy's internal
+	// list: reachInternal, reachLAN, reachPublic, or "" when nothing was seen
+	// listening (the service is on by its setting alone).
+	Reach string
+}
+
+const (
+	reachInternal = "internal" // only the mesh VPN's addresses
+	reachLAN      = "lan"      // a private address: whoever shares the network
+	reachPublic   = "public"   // a public IPv4 address of this machine
+)
+
+// remotePorts are the ports of the services the policy's internal list accepts.
+var remotePorts = map[string][2]int{
+	"ssh": {22, 22}, "rdp": {3389, 3389}, "screen-sharing": {5900, 5909},
+	"remote-management": {3283, 3283}, "winrm": {5985, 5986},
+}
+
+var tailnets = func() []*net.IPNet {
+	var ns []*net.IPNet
+	for _, c := range []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"} {
+		_, n, _ := net.ParseCIDR(c)
+		ns = append(ns, n)
+	}
+	return ns
+}()
+
+// reachOfIP places one local address. A global IPv6 address counts as the
+// local network: home routers refuse inbound IPv6 by default, and nearly every
+// laptop has one, so calling it public would fail them all.
+func reachOfIP(ip net.IP) string {
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		return ""
+	}
+	for _, n := range tailnets {
+		if n.Contains(ip) {
+			return reachInternal
+		}
+	}
+	if ip.To4() != nil && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() {
+		return reachPublic
+	}
+	return reachLAN
+}
+
+var reachRank = map[string]int{"": 0, reachInternal: 1, reachLAN: 2, reachPublic: 3}
+
+// reachOf is the widest reach of what listens on ports lo..hi. A listener on
+// every address reaches as far as the machine's own addresses (local) do.
+func reachOf(ls []listener, local []net.IP, lo, hi int) string {
+	best := ""
+	widen := func(ip net.IP) {
+		if r := reachOfIP(ip); reachRank[r] > reachRank[best] {
+			best = r
+		}
+	}
+	for _, l := range ls {
+		if n, err := strconv.Atoi(l.Port); err != nil || n < lo || n > hi {
+			continue
+		}
+		addr, _, _ := strings.Cut(strings.Trim(l.Addr, "[]"), "%")
+		ip := net.ParseIP(addr)
+		if addr == "*" || addr == "" || ip != nil && ip.IsUnspecified() {
+			for _, a := range local {
+				widen(a)
+			}
+			continue
+		}
+		widen(ip)
+	}
+	return best
+}
+
+// markReach fills Reach for the services that are on and have a port.
+func markReach(svcs []remoteService, ls []listener, local []net.IP) []remoteService {
+	for i, s := range svcs {
+		if r, ok := remotePorts[s.ID]; ok && s.On {
+			svcs[i].Reach = reachOf(ls, local, r[0], r[1])
+		}
+	}
+	return svcs
+}
+
+// localIPs are the addresses of this machine's interfaces.
+func localIPs() []net.IP {
+	addrs, _ := net.InterfaceAddrs()
+	var ips []net.IP
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips
 }
 
 // Guest logins and Remote Apple Events need someone at the keyboard or a
@@ -50,7 +143,7 @@ func remoteAccess(opts policy.RemoteAccess) func(context.Context) check.Result {
 				svcs, notes, installed = append(svcs, t...), append(notes, n...), inst
 			}
 		}
-		return evalRemoteAccessAll(svcs, notes, opts.Allow, installed)
+		return evalRemote(svcs, notes, opts.Allow, opts.Internal, installed)
 	}
 }
 
@@ -61,8 +154,17 @@ func evalRemoteAccess(svcs []remoteService, notes msg.Text, allow []string) chec
 // evalRemoteAccessAll also lists, in the evidence, the remote-control apps
 // that are only installed.
 func evalRemoteAccessAll(svcs []remoteService, notes msg.Text, allow, installedOnly []string) check.Result {
+	return evalRemote(svcs, notes, allow, nil, installedOnly)
+}
+
+// evalRemote also takes the policy's internal list: a service on it may be on
+// while only the mesh VPN reaches it, is a low warning while the local network
+// does, and fails on a public address. The internal list wins over allow, so
+// a role can keep a service in both while older clients are still around.
+func evalRemote(svcs []remoteService, notes msg.Text, allow, internal, installedOnly []string) check.Result {
 	var p issueList
-	var evidence, off, allowed []string
+	var low, lowFix msg.Text
+	var evidence, off, allowed, inside []string
 	for _, s := range svcs {
 		if !s.On {
 			off = append(off, s.Name)
@@ -71,6 +173,21 @@ func evalRemoteAccessAll(svcs []remoteService, notes msg.Text, allow, installedO
 		line := s.Name
 		if s.How != "" {
 			line += ": " + s.How
+		}
+		if slices.Contains(internal, s.ID) {
+			switch s.Reach {
+			case reachInternal:
+				inside = append(inside, s.Name)
+				evidence = append(evidence, line+" (reached over the internal network only)")
+			case reachPublic:
+				evidence = append(evidence, line+" (listening on a public address)")
+				p.add(true, msg.Of("remote.public", "service", s.Name), msg.P("remote.fix.internalOnly", "service", s.Name))
+			default:
+				evidence = append(evidence, line+" (open to the local network)")
+				low = append(low, msg.P("remote.lan", "service", s.Name))
+				lowFix = msg.Of("remote.fix.internalOnly", "service", s.Name)
+			}
+			continue
 		}
 		if slices.Contains(allow, s.ID) {
 			allowed = append(allowed, s.Name)
@@ -91,8 +208,16 @@ func evalRemoteAccessAll(svcs []remoteService, notes msg.Text, allow, installedO
 	if len(allowed) > 0 {
 		notes = append(msg.Of("remote.allowed", "services", strings.Join(allowed, ", ")), notes...)
 	}
+	if len(inside) > 0 {
+		notes = append(msg.Of("remote.internal", "services", strings.Join(inside, ", ")), notes...)
+	}
 	pass := msg.Of("remote.off", "services", strings.Join(off, ", "))
-	return p.result(pass, notes, evidence)
+	if len(low) > 0 && len(p.high)+len(p.medium) == 0 {
+		// Low: it shows on the report and does not count against the machine.
+		return check.Result{Status: check.Warn, Severity: check.Low, Evidence: evidence}.
+			WithSummary(slices.Concat(low, notes)).WithFix(lowFix)
+	}
+	return p.result(pass, slices.Concat(low, notes), evidence)
 }
 
 // ---- macOS ----
@@ -194,10 +319,23 @@ const winRemoteScript = `$ErrorActionPreference = 'SilentlyContinue'
 "rdp_deny=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections)"
 "rdp_deny_policy=$((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services').fDenyTSConnections)"
 $s = Get-Service sshd; if ($s) { "sshd=$($s.Status)/$($s.StartType)" }
-$l = Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 22,3389,5985,5986 -and $_.LocalAddress -notin '127.0.0.1','::1' } | ForEach-Object LocalPort | Sort-Object -Unique
+$c = Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 22,3389,5985,5986 -and $_.LocalAddress -notin '127.0.0.1','::1' }
+$l = $c | ForEach-Object LocalPort | Sort-Object -Unique
 "listen=$($l -join ',')"
+"listen_at=$(($c | ForEach-Object { "$($_.LocalAddress)|$($_.LocalPort)" } | Sort-Object -Unique) -join ',')"
 $g = Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND SID LIKE '%-501'"
 "guest_disabled=$($g.Disabled)"`
+
+// winListeners reads listen_at ("addr|port,addr|port") from winRemoteScript.
+func winListeners(kv map[string]string) []listener {
+	var ls []listener
+	for _, e := range strings.Split(kv["listen_at"], ",") {
+		if addr, port, ok := strings.Cut(strings.TrimSpace(e), "|"); ok {
+			ls = append(ls, listener{Addr: addr, Port: port})
+		}
+	}
+	return ls
+}
 
 func winRemoteServices(kv map[string]string) []remoteService {
 	ports := map[int]bool{}

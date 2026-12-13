@@ -362,7 +362,15 @@ type RemoteAccess struct {
 	// ThirdParty also looks for remote-control apps of other vendors
 	// (RemoteControlTools): TeamViewer, AnyDesk and the like.
 	ThirdParty bool `json:"third_party"`
+	// Internal lists services (RemoteAccessInternal) that may be on while only
+	// the mesh VPN reaches them: a low warning when the local network does, a
+	// failure on a public address. It wins over Allow.
+	Internal []string `json:"internal,omitempty"`
 }
+
+// RemoteAccessInternal are the names RemoteAccess.Internal accepts: the
+// services with a port to look at.
+var RemoteAccessInternal = []string{"ssh", "screen-sharing", "remote-management", "rdp", "winrm"}
 
 // MeshVPNTools are the names MeshVPN.Allow accepts.
 var MeshVPNTools = []string{"tailscale", "zerotier", "netbird", "wireguard", "nebula", "hamachi"}
@@ -715,6 +723,11 @@ func (p Policy) validate() error {
 	for _, s := range c.RemoteAccess.Allow {
 		if !slices.Contains(RemoteAccessServices, s) {
 			return fmt.Errorf("checks.remote-access.allow: unknown service %q (known: %s)", s, strings.Join(RemoteAccessServices, ", "))
+		}
+	}
+	for _, s := range c.RemoteAccess.Internal {
+		if !slices.Contains(RemoteAccessInternal, s) {
+			return fmt.Errorf("checks.remote-access.internal: unknown service %q (known: %s)", s, strings.Join(RemoteAccessInternal, ", "))
 		}
 	}
 	return c.validateNew()

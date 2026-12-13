@@ -74,5 +74,6 @@ func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return winRemoteServices(kvLines(out)), nil, nil
+	kv := kvLines(out)
+	return markReach(winRemoteServices(kv), winListeners(kv), localIPs()), nil, nil
 }

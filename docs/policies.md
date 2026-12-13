@@ -428,6 +428,21 @@ Never goes online.
 |---|---|---|
 | `allow` | `["guest"]` | Services that may be on: `ssh`, `screen-sharing`, `remote-management`, `remote-apple-events`, `rdp`, `winrm`, `guest`, and the remote-control apps `teamviewer`, `anydesk`, `rustdesk`, `chrome-remote-desktop`, `splashtop`, `screenconnect`, `vnc` (e.g. your organisation's official tool). A guest account is accepted by default; `"allow": []` reports it too. Allowed ones are listed as "on but allowed by policy". |
 | `third_party` | `true` | Also look for remote-control apps of other vendors (below). `false` judges the OS's own services only. |
+| `internal` | none | Services that may be on for the internal network only: `ssh`, `screen-sharing`, `remote-management`, `rdp`, `winrm`. See below. |
+
+`internal` judges a service that is on by where its port listens:
+
+| Listening on | Result |
+|---|---|
+| Tailscale addresses only (100.64.0.0/10, fd7a:115c:a1e0::/48) | pass, noted as "reached over the internal network only" |
+| every address, and the machine has private addresses (or nothing was seen listening) | **warn, low**: whoever shares the network can reach it |
+| a public IPv4 address of the machine, directly or through "every address" | **fail, high** |
+
+The client sees the machine's own addresses, not a router's port forwarding or a cloud firewall, and a container
+does not see its host's port mapping. A global IPv6 address counts as the local network (home routers refuse
+inbound IPv6 by default). A service on both lists follows `internal`. It needs BorderCheck v0.5.32 or later; the
+portal leaves the field out for older clients, so keep the service in `allow` too until every machine has updated,
+or older clients report it as a failure.
 
 macOS: Remote Login (SSH), Screen Sharing, Remote Management, Remote Application Scripting, Guest User. Linux:
 SSH server, xrdp / GNOME Remote Desktop, VNC servers, LightDM guest session. Windows: Remote Desktop, WinRM,

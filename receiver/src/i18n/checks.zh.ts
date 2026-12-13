@@ -284,6 +284,10 @@ export const checksZh: CheckCatalog = {
   "remote.on": "{service} 已开启。",
   "remote.off": "已关闭：{services}。",
   "remote.allowed": "已开启但为策略所允许：{services}。",
+  "remote.internal": "已开启，仅可通过内部网络访问（策略允许）：{services}。",
+  "remote.lan": "{service} 已开启，与本机处于同一网络的任何人都可以连接。",
+  "remote.public": "{service} 已开启，且本机有公网地址，互联网可以直接连接。",
+  "remote.fix.internalOnly": "让 {service} 仅用于内部网络：让它只监听本机的 Tailscale 地址，或用防火墙只接受来自 Tailscale 网络（100.64.0.0/10）的连接。或者将其关闭。",
   "remote.note.noSystemd": "无法读取 systemd 单元状态；仅根据开放的端口判断。",
   "remote.fix.macSharing": "前往 系统设置 → 通用 → 共享（System Settings → General → Sharing），关闭 {service}。",
   "remote.fix.macGuest":

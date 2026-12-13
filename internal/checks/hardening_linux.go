@@ -157,5 +157,5 @@ func remoteServicesOS(ctx context.Context) ([]remoteService, msg.Text, error) {
 		}
 	}
 	guestScript := hasFile("/usr/sbin/lightdm") && (hasFile("/usr/sbin/guest-account") || hasFile("/usr/share/lightdm/guest-session/setup.sh"))
-	return linuxRemoteServices(active, ls, lightdmGuest(confs, guestScript)), notes, nil
+	return markReach(linuxRemoteServices(active, ls, lightdmGuest(confs, guestScript)), ls, localIPs()), notes, nil
 }
