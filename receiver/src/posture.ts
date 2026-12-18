@@ -67,11 +67,15 @@ export interface Candidate {
 }
 
 // CANDIDATE_SELECT: one row per enrollment with everything postureScore needs.
+// Cloudflare asks every minute, so what this reads is most of the database's
+// daily rows: the checks are looked at only for a machine whose counts say
+// there is something to find, and then through checks_by_status, which holds
+// the answer without the rows of the checks that pass.
 export const CANDIDATE_SELECT = `SELECT e.install_id, e.email, COALESCE(m.hostname, e.hostname) AS hostname, COALESCE(m.serial, e.serial) AS serial,
                   e.revoked_at, m.last_seen, e.enrolled_at, m.fail, m.warn, m.error, m.compromised_since, r.policy,
-                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'fail') AS failing_since,
-                  (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND (c.status = 'error' OR (c.status = 'warn' AND COALESCE(c.severity, '') <> 'low'))) AS attention_since,
-                  (SELECT COUNT(*) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'warn' AND c.severity = 'low') AS low_warn
+                  CASE WHEN m.fail > 0 THEN (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'fail') END AS failing_since,
+                  CASE WHEN m.warn > 0 OR m.error > 0 THEN (SELECT MIN(c.since) FROM checks c WHERE c.install_id = e.install_id AND c.status IN ('error', 'warn') AND NOT (c.status = 'warn' AND c.severity = 'low')) END AS attention_since,
+                  CASE WHEN m.warn > 0 THEN (SELECT COUNT(*) FROM checks c WHERE c.install_id = e.install_id AND c.status = 'warn' AND c.severity = 'low') END AS low_warn
            FROM enrollments e LEFT JOIN machines m ON m.install_id = e.install_id LEFT JOIN roles r ON r.id = e.role_id`;
 
 export const SCORE = { ok: 100, attentionGrace: 90, failingGrace: 70, none: 0 } as const;
