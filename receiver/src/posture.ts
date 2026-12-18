@@ -36,8 +36,12 @@
 // POSTURE_CACHE_SECONDS: Cloudflare asks every minute and machines report
 // every hour, so nearly every answer repeats the last. Set, an answer is kept
 // that long (Cache API, per data centre) for the same client and device list,
-// and the database is not read. What it costs: a change (a report, a waiver,
-// a revocation, signs of compromise) reaches Cloudflare up to that much later.
+// and the database is asked one thing only: whether anything changed since
+// (POSTURE_STAMP: the last report received and the last entry of the audit
+// log, two rows). A report or what an admin did (a revocation, another role,
+// an edited policy) therefore counts at the next request, as without the
+// cache; only time itself waits: a grace period that ran out, a machine gone
+// silent or forgotten, up to that much later.
 
 import { accessClaims } from "./auth";
 import { config, type Env } from "./env";
@@ -139,9 +143,14 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
 
   const ttl = config(env).postureCache;
   const cacheKey = ttl > 0 ? await postureCacheKey(req.url, client, devices) : null;
+  let stamp = "";
   if (cacheKey) {
+    const s = await env.DB.prepare(POSTURE_STAMP).first<{ seen: string | null; audit: number | null }>();
+    stamp = `${s?.seen ?? ""}/${s?.audit ?? 0}`;
     const hit = await caches.default.match(cacheKey);
-    if (hit) return new Response(hit.body, { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    if (hit && hit.headers.get(STAMP_HEADER) === stamp) {
+      return new Response(hit.body, { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
   }
 
   const serials = [...new Set(devices.map((d) => d.serial).filter(Boolean))];
@@ -191,13 +200,17 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
   }
   if (cacheKey) {
     try {
-      await caches.default.put(cacheKey, new Response(JSON.stringify({ result }), { headers: { "content-type": "application/json", "cache-control": `max-age=${ttl}` } }));
+      await caches.default.put(cacheKey, new Response(JSON.stringify({ result }), { headers: { "content-type": "application/json", "cache-control": `max-age=${ttl}`, [STAMP_HEADER]: stamp } }));
     } catch (e) {
       console.error("posture cache:", e);
     }
   }
   return json({ result }, 200, { "cache-control": "no-store" });
 }
+
+// What a kept answer is good for: both are read from an index's end.
+const POSTURE_STAMP = "SELECT (SELECT MAX(last_seen) FROM machines) AS seen, (SELECT MAX(id) FROM audit) AS audit";
+const STAMP_HEADER = "x-bordercheck-stamp";
 
 // postureCacheKey: the client and what it asked about, in any order. The URL
 // is this Worker's own and never answered from outside: every request to the

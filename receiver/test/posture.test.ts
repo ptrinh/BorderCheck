@@ -138,6 +138,13 @@ describe("device posture for Cloudflare Zero Trust", () => {
     await env.DB.prepare("UPDATE machines SET compromised_since = ? WHERE install_id = ?").bind(new Date().toISOString(), m.install_id).run();
     // The same list, in another order: the kept answer.
     expect((await ask([b, a], service(), cached)).body.result.a.score).toBe(100);
+    // A report came in: the kept answer is no longer good.
+    await env.DB.prepare("UPDATE machines SET compromised_since = NULL WHERE install_id = ?").bind(m.install_id).run();
+    await post(report(host("CACHE1"), [result("firewall", "fail", { severity: "high" })]), { token: m.token });
+    expect((await ask([a, b], service(), cached)).body.result.a.score).toBe(70);
+    // So is one from before an admin's change.
+    await adminPost(`/admin/machine/${m.install_id}/revoke`);
+    expect((await ask([a, b], service(), cached)).body.result.a.score).toBe(0);
     // Another client, another list, or the cache off: the database.
     expect((await ask([a, b], service({ common_name: "other.access" }), cached)).body.result.a.score).toBe(0);
     expect((await ask([a], service(), cached)).body.result.a.score).toBe(0);
