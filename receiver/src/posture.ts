@@ -32,6 +32,12 @@
 // that is longer), revoked, never reported, not enrolled,
 // or unknown. A posture rule "score >= 60" then gives a machine time to fix
 // what it found and takes access away after; a compromised one loses it at once.
+//
+// POSTURE_CACHE_SECONDS: Cloudflare asks every minute and machines report
+// every hour, so nearly every answer repeats the last. Set, an answer is kept
+// that long (Cache API, per data centre) for the same client and device list,
+// and the database is not read. What it costs: a change (a report, a waiver,
+// a revocation, signs of compromise) reaches Cloudflare up to that much later.
 
 import { accessClaims } from "./auth";
 import { config, type Env } from "./env";
@@ -131,6 +137,13 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
     devices.push({ device_id: id, email: s(o.email, 254).toLowerCase(), serial: s(o.serial_number, 64).toUpperCase(), host: shortHost(s(o.hostname, 255)) });
   }
 
+  const ttl = config(env).postureCache;
+  const cacheKey = ttl > 0 ? await postureCacheKey(req.url, client, devices) : null;
+  if (cacheKey) {
+    const hit = await caches.default.match(cacheKey);
+    if (hit) return new Response(hit.body, { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
+
   const serials = [...new Set(devices.map((d) => d.serial).filter(Boolean))];
   const emails = [...new Set(devices.map((d) => d.email).filter(Boolean))];
   const rows = serials.length || emails.length
@@ -176,5 +189,22 @@ export async function handlePosture(req: Request, env: Env, now = new Date()): P
       console.error("posture_devices:", e);
     }
   }
+  if (cacheKey) {
+    try {
+      await caches.default.put(cacheKey, new Response(JSON.stringify({ result }), { headers: { "content-type": "application/json", "cache-control": `max-age=${ttl}` } }));
+    } catch (e) {
+      console.error("posture cache:", e);
+    }
+  }
   return json({ result }, 200, { "cache-control": "no-store" });
+}
+
+// postureCacheKey: the client and what it asked about, in any order. The URL
+// is this Worker's own and never answered from outside: every request to the
+// hostname runs the Worker, which checks the Access token before it looks.
+async function postureCacheKey(url: string, client: string, devices: Device[]): Promise<Request> {
+  const asked = devices.map((d) => [d.device_id, d.email, d.serial, d.host]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([client, asked])));
+  const hex = [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return new Request(new URL(`/posture/cloudflare/cached/${hex}`, url), { method: "GET" });
 }

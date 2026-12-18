@@ -18,6 +18,7 @@ export interface Env {
   // Access application in front of /posture/cloudflare (with ACCESS_TEAM_DOMAIN).
   // Unset: that path answers 404.
   POSTURE_ACCESS_AUD?: string;
+  POSTURE_CACHE_SECONDS?: string; // answer the same device list from the cache for this long (default 0: every request reads the database)
   POSTURE_CLIENT_ID?: string; // optional: only these Access service tokens' client IDs (comma or space separated) may call it
   // The portal hostname that is in its zone's mTLS hosts, e.g. bordercheck.domain.com. On it /blocked says whether
   // the browser presented the device's client certificate; on the portal's other hostnames it offers a "Diagnose"
@@ -96,6 +97,7 @@ export function num(v: string | undefined, def: number, min = 0): number {
 
 export const config = (env: Env) => ({
   silentDays: num(env.SILENT_DAYS, 7, 1),
+  postureCache: Math.min(num(env.POSTURE_CACHE_SECONDS, 0, 0), 3600),
   digestHours: num(env.DIGEST_HOURS, 0, 0),
   historyDays: num(env.HISTORY_DAYS, 180, 1),
   maxReportBytes: num(env.MAX_REPORT_BYTES, 256 * 1024, 1024),

@@ -127,6 +127,23 @@ describe("device posture for Cloudflare Zero Trust", () => {
     expect((await ask([dev("d", { serial_number: "C02S" })])).body.result.d.score).toBe(90); // 30 days for a warning
   });
 
+  it("POSTURE_CACHE_SECONDS: the same device list is answered from the cache, another list is not", async () => {
+    stubCerts();
+    const cached = { ...E, POSTURE_CACHE_SECONDS: "900" };
+    const m = await enrolled("cache@domain.com", "Dev");
+    await post(report(host("CACHE1"), [result("firewall", "pass")]), { token: m.token });
+    const a = dev("a", { serial_number: "CACHE1" });
+    const b = dev("b", { serial_number: "nobody" });
+    expect((await ask([a, b], service(), cached)).body.result).toEqual({ a: { s2s_id: "", score: 100 }, b: { s2s_id: "", score: 0 } });
+    await env.DB.prepare("UPDATE machines SET compromised_since = ? WHERE install_id = ?").bind(new Date().toISOString(), m.install_id).run();
+    // The same list, in another order: the kept answer.
+    expect((await ask([b, a], service(), cached)).body.result.a.score).toBe(100);
+    // Another client, another list, or the cache off: the database.
+    expect((await ask([a, b], service({ common_name: "other.access" }), cached)).body.result.a.score).toBe(0);
+    expect((await ask([a], service(), cached)).body.result.a.score).toBe(0);
+    expect((await ask([a, b])).body.result.a.score).toBe(0);
+  });
+
   it("installed again on the same computer: the install that reported last counts, not the one left behind", async () => {
     stubCerts();
     const old = await enrolled("an@domain.com", "Dev");

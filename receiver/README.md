@@ -377,7 +377,8 @@ per device (100 compliant, 90 attention within the role's `access.warn_grace`, 7
 days if longer), revoked or unknown machines),
 matched by hardware serial number, else by invite email and short hostname. Only an Access service token for
 `POSTURE_ACCESS_AUD` (with `ACCESS_TEAM_DOMAIN`, optionally `POSTURE_CLIENT_ID`) is answered; without
-`POSTURE_ACCESS_AUD` the path is 404. Set-up, enforcing through Access, phones,
+`POSTURE_ACCESS_AUD` the path is 404. `POSTURE_CACHE_SECONDS` (default 0, at most 3600) keeps an answer that long for the
+same device list, so the database is not read at every poll; a change then reaches Cloudflare up to that much later. Set-up, enforcing through Access, phones,
 and rolling it out: [docs/zero-trust.md](../docs/zero-trust.md).
 
 `GET /blocked` is a page to send a refused person to (an Access application's custom deny URL): what to check
