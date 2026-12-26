@@ -28,7 +28,8 @@ type Policy struct {
 	Access Access `json:"access"` // read by the portal only, see Access
 
 	// Waivers exempt one machine from one check until a date; see waiver.go.
-	Waivers []Waiver `json:"waivers"`
+	Waivers           []Waiver           `json:"waivers"`
+	BrowserExceptions []BrowserException `json:"browser_exceptions,omitempty"`
 
 	Checks Checks `json:"checks"`
 }
