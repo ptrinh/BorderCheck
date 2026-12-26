@@ -295,6 +295,22 @@ describe("/blocked: where an Access application sends a refused person", () => {
     expect(t).not.toMatch(/Keychain|Private Key|keychain-key/);
   });
 
+  it("tells a phone what a phone can do, and never lets it in", async () => {
+    const at = (ua: string, q = "") => call(new Request(`${BASE}/blocked${q}`, { headers: { "user-agent": ua } }), { ...env, ...E });
+    for (const ua of ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 14; Pixel 8)"]) {
+      const res = await at(ua);
+      expect(res.status).toBe(403);
+      const body = await res.text();
+      expect(body).toContain("Install Cloudflare One Agent");
+      expect(body).not.toContain("bordercheck send -force");
+      expect(body).not.toContain("/cdn-cgi/access/logout");
+      expect(await (await at(ua, "?why=account")).text()).toContain("/cdn-cgi/access/logout");
+    }
+    const desktop = await (await at("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).text();
+    expect(desktop).toContain("bordercheck send -force");
+    expect(desktop).not.toContain("Install Cloudflare One Agent");
+  });
+
   it("only answers GET", async () => {
     expect((await call(new Request(`${BASE}/blocked`, { method: "POST" }), { ...env, ...E })).status).toBe(405);
   });
