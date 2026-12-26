@@ -224,6 +224,14 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
       : fine
         ? html`${note(L.t("blocked.passesHere"), "s-pass")}${openApp}`
         : "";
+  // Only picks the wording: a User-Agent is anyone's to write, and Access has already decided.
+  if (/iPhone|iPad|iPod|Android/i.test(req.headers.get("user-agent") ?? "")) {
+    const steps = ["blocked.phoneApp", "blocked.phoneOs", "blocked.phoneCert", "blocked.phonePolicy"] as const;
+    const body = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.h1")}</h1>
+<p class="lead">${L.t("blocked.phoneLead")}</p>
+${isAccount ? accountNote : ""}<div class="panel"><ol class="steps">${steps.map((k) => html`<li><span>${L.t(k)}</span></li>`)}</ol></div></div>`;
+    return page(layout(L, L.s("blocked.title"), null, body), 403);
+  }
   const found =
     isAccount
       ? html`${cert?.state === "ok" ? note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognisedHere", { device: cert.device }), "s-pass") : ""}${accountNote}`
