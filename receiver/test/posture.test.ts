@@ -275,6 +275,19 @@ describe("/blocked: where an Access application sends a refused person", () => {
     expect(en).toContain("This device does not yet qualify for access");
   });
 
+  it("on a phone: what a phone needs, not the steps for a computer", async () => {
+    const ua = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    const res = await call(new Request(`${BASE}/blocked?why=device`, { headers: { cookie: "bc_lang=vi", "user-agent": ua } }), { ...env, ...E });
+    expect(res.status).toBe(403);
+    const t = await res.text();
+    expect(t).toContain("Điện thoại này chưa đủ điều kiện truy cập");
+    expect(t).toContain("Cloudflare One Agent");
+    expect(t).toContain("<code>sample</code>"); // the team to sign in to
+    expect(t).not.toMatch(/bordercheck send|warp-key|Cmd\+Q/);
+    const computer = await (await call(new Request(`${BASE}/blocked?why=device`, { headers: { cookie: "bc_lang=vi" } }), { ...env, ...E })).text();
+    expect(computer).not.toContain("Điện thoại này");
+  });
+
   it("carries the folded Mac instructions: the command, never the keychain", async () => {
     const t = await (await call(new Request(`${BASE}/blocked`, { headers: { cookie: "bc_lang=vi" } }), { ...env, ...E })).text();
     expect(t).toContain("<details");

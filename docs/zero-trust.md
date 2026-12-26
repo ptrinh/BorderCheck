@@ -343,6 +343,9 @@ Then, in each application where you require the BorderCheck check, add a **secon
 Access lets a person in when any Allow policy matches, so phones pass the second one and computers must pass the
 first. To keep phones out of an application, leave the Phones policy out of it.
 
+A refused phone lands on `/blocked` like a computer, and the page then says what a phone needs (the app, the
+team to sign in to, an up-to-date system) instead of the steps for BorderCheck.
+
 **What Zero Trust cannot tell about a phone.** Whether it is jailbroken or rooted, or a simulator or emulator:
 the client has no such check. That takes an MDM or mobile threat defense product (Intune, Jamf, Lookout…)
 connected as another service provider. Until then, let phones into the applications where that risk is

@@ -202,7 +202,11 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
   const otherTeam = !!account && !!mine && account !== mine;
   const seen = relay ? certFrom(relay.tls) : !viaRelay && seesCert(req, env) ? certOf(req) : undefined;
   const cert = otherTeam && seen?.state !== "ok" ? undefined : seen;
-  const own = cert?.state === "ok" ? await ownReport(env, L, cert.device, now) : { body: "", passes: false };
+  // A phone or tablet: BorderCheck does not run there, and an application
+  // lets one in by another policy (the Cloudflare One app, a recent iOS or
+  // Android: docs/zero-trust.md). The User-Agent only chooses the words.
+  const phone = /\b(iPhone|iPad|iPod|Android)\b/.test(req.headers.get("user-agent") ?? "");
+  const own = cert?.state === "ok" && !phone ? await ownReport(env, L, cert.device, now) : { body: "", passes: false };
   // The computer passes: what is left is the account. The way out is to sign
   // out of Access and choose the account the application lets in.
   const team = relay ? relay.entry.team : HOSTNAME.test(env.ACCESS_TEAM_DOMAIN ?? "") ? env.ACCESS_TEAM_DOMAIN! : "";
@@ -236,6 +240,22 @@ export async function blockedPage(req: Request, env: Env, L: I18n, now = Date.no
               ? html`${note(L.t("blocked.recognisedHere", { device: cert.device }), "s-pass")}${note(L.t("blocked.otherTeam"), "s-warn")}`
               : html`${note(L.t(own.passes ? "blocked.recognisedPasses" : "blocked.recognised", { device: cert.device }), "s-pass")}${accountNote}`
             : "";
+  if (phone) {
+    const seenPhone = isAccount
+      ? accountNote
+      : cert?.state === "ok"
+        ? note(L.t(otherTeam ? "blocked.otherTeam" : "blocked.phone.recognised", { device: cert.device }), "s-warn")
+        : cert?.state === "rejected"
+          ? note(L.t("blocked.badCert", { why: cert.why }), "s-fail")
+          : note(L.t("blocked.phone.unknown"), "s-warn");
+    const li = (body: unknown, dim = false) => html`<li${dim ? html` class="off"` : ""}><span>${body}</span></li>`;
+    const known = cert?.state === "ok" || isAccount;
+    const phoneBody = html`<div class="blocked"><div class="head"><span class="mark lg">${MARK}</span><p class="eyebrow">${L.t("blocked.eyebrow")}</p></div><h1>${L.t("blocked.phone.h1")}</h1>
+<p class="lead">${L.t("blocked.phone.lead")}</p>
+${seenPhone}<div class="panel"><ol class="steps">${li(L.t("blocked.phone.install", { team: team.split(".")[0] || "?" }), known)}${li(L.t("blocked.phone.os"), isAccount)}${li(L.t("blocked.phone.browser"), known)}${li(L.t("blocked.account"))}</ol></div>
+<p class="muted small">${L.t("blocked.phone.help")}</p></div>`;
+    return page(layout(L, L.s("blocked.title"), null, phoneBody), 403);
+  }
   // The steps the finding rules out are dimmed, not removed: it is one request's view.
   const off = (n: number) => (otherTeam ? false : notSent ? n !== 2 : isAccount ? n <= 4 : fine ? true : cert?.state === "ok" ? n <= 2 : cert ? n >= 3 : false);
   const step = (n: number, body: unknown) => html`<li${off(n) ? html` class="off"` : ""}><span>${body}</span></li>`;
