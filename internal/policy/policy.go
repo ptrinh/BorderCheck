@@ -492,7 +492,11 @@ func Default() Policy {
 		Checks: Checks{
 			Firewall: Firewall{RequireStealth: ptr(true), SuggestOutbound: true},
 			Listeners: Listeners{Allow: []ListenerRule{
-				{Process: "rapportd"}, // Apple Handoff/Continuity
+				{Process: "rapportd"},                    // Apple Handoff/Continuity
+				{Process: "ControlCenter", Port: "5000"}, // AirPlay Receiver
+				{Process: "ControlCenter", Port: "7000"},
+				{Process: "sharingd", Port: "8770"},             // AirDrop, Handoff and Continuity sharing
+				{Process: "DropboxFileProvider", Port: "17500"}, // Dropbox LAN sync
 			}, InfoOnly: []string{"ControlCenter", "DropboxFileProvider", "Dropbox", "Spotify", "tailscaled", "IPNExtension", "logioptionsplus_agent"}},
 			Docker: Docker{AllowContainers: []string{}, AllowMounts: []string{}},
 			Secrets: Secrets{
@@ -518,7 +522,7 @@ func Default() Policy {
 			ScreenLock: ScreenLock{RequirePassword: ptr(true), MaxLockMinutes: 10},
 			// A guest account is accepted unless a policy says otherwise: on macOS it
 			// is a sandboxed, throw-away session.
-			RemoteAccess: RemoteAccess{Allow: []string{"guest"}, ThirdParty: true},
+			RemoteAccess: RemoteAccess{Allow: []string{"guest"}, ThirdParty: true, Internal: []string{"rdp", "ssh", "screen-sharing", "remote-management", "vnc"}},
 			MeshVPN:      MeshVPN{Allow: []string{}},
 			SSHKeys: SSHKeys{NoPassphrase: true, LoosePermissions: true, AuthorizedKeys: true, AllowKeys: []string{}, ClientConfig: true,
 				UserIgnore: true},
@@ -597,6 +601,20 @@ func Parse(data []byte, source string) (Policy, error) {
 	}
 	if p.Name == "" {
 		p.Name = source
+	}
+	// The built-in "internal" list is for a policy that says nothing about
+	// remote access. One with a remote-access section was written with every
+	// service outside its "allow" a failure: it keeps that until it names its
+	// own "internal".
+	var said struct {
+		Checks struct {
+			RemoteAccess *struct {
+				Internal *[]string `json:"internal"`
+			} `json:"remote-access"`
+		} `json:"checks"`
+	}
+	if json.Unmarshal(data, &said) == nil && said.Checks.RemoteAccess != nil && said.Checks.RemoteAccess.Internal == nil {
+		p.Checks.RemoteAccess.Internal = nil
 	}
 	if err := p.validate(); err != nil {
 		return Policy{}, fmt.Errorf("%s: %w", source, err)

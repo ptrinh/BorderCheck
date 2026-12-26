@@ -32,6 +32,7 @@ type listener struct{ Proc, Addr, Port string }
 var listenerHints = map[string]string{
 	"ControlCenter":         "AirPlay Receiver; turn off in System Settings → General → AirDrop & Handoff if unused",
 	"rapportd":              "Apple Handoff/Continuity",
+	"sharingd":              "AirDrop, Handoff and Continuity sharing",
 	"DropboxFileProvider":   "Dropbox LAN sync; turn off in Dropbox → Preferences → Network",
 	"spotify":               "Spotify Connect discovery",
 	"Spotify":               "Spotify Connect discovery",

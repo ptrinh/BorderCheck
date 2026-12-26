@@ -270,7 +270,7 @@ also shows ports held by system services on macOS.
 
 | Field | Default | |
 |---|---|---|
-| `allow` | `[{"process": "rapportd"}]` | Rules `{"process": "<name>", "port": "<port>"}` that may listen beyond localhost. `process` is required and compared without case; without `port`, any port. `rapportd` is Apple Handoff/Continuity. |
+| `allow` | `rapportd`, `ControlCenter` on 5000 and 7000, `sharingd` on 8770, `DropboxFileProvider` on 17500 | Rules `{"process": "<name>", "port": "<port>"}` that may listen beyond localhost. `process` is required and compared without case; without `port`, any port. `rapportd` is Apple Handoff/Continuity, `ControlCenter` AirPlay Receiver, `sharingd` AirDrop and Continuity sharing, `DropboxFileProvider` Dropbox LAN sync. A policy's own `allow` replaces the list. |
 
 | `info_only` | `["ControlCenter", "DropboxFileProvider", "Dropbox", "Spotify", "tailscaled", "IPNExtension", "logioptionsplus_agent"]` | Process names (compared without case) whose open ports are **listed for information, not as a problem**, when nothing else is exposed: AirPlay Receiver (`ControlCenter`), Dropbox LAN sync, Spotify Connect, the Tailscale daemon (`tailscaled`, or `IPNExtension` with the Mac app; reachable from the tailnet only; the `mesh-vpn` check looks at it), Logitech Options+ (`logioptionsplus_agent`, for Logi Flow between computers on the same network). On Windows the ports Windows itself keeps open on every PC are treated the same way without being listed here: the RPC endpoint mapper (135) and the dynamic RPC ports of `lsass`, `wininit`, `services`, `spoolsv` and `svchost`, SMB (139, 445), Delivery Optimization (7680) and device discovery (5040, 5357); RDP and WinRM are not among them (see `remote-access`). The check then passes and its evidence names them. They are well-known services, low risk on an up-to-date system, though reachable by anyone on the same network (AirPlay Receiver has had remotely exploitable bugs, fixed in system updates). With any other port exposed the check warns as usual and lists them all. `[]` makes each of them a finding again. |
 
@@ -431,7 +431,7 @@ Never goes online.
 |---|---|---|
 | `allow` | `["guest"]` | Services that may be on: `ssh`, `screen-sharing`, `remote-management`, `remote-apple-events`, `rdp`, `winrm`, `guest`, and the remote-control apps `teamviewer`, `anydesk`, `rustdesk`, `chrome-remote-desktop`, `splashtop`, `screenconnect`, `vnc` (e.g. your organisation's official tool). A guest account is accepted by default; `"allow": []` reports it too. Allowed ones are listed as "on but allowed by policy". |
 | `third_party` | `true` | Also look for remote-control apps of other vendors (below). `false` judges the OS's own services only. |
-| `internal` | none | Services that may be on for the internal network only: `ssh`, `screen-sharing`, `remote-management`, `rdp`, `winrm`, and `vnc` (other vendors' VNC servers, ports 5900-5909). See below. |
+| `internal` | `["rdp", "ssh", "screen-sharing", "remote-management", "vnc"]` from v0.5.33, when the policy has no `remote-access` section; none when it has one | Services that may be on for the internal network only: `ssh`, `screen-sharing`, `remote-management`, `rdp`, `winrm`, and `vnc` (other vendors' VNC servers, ports 5900-5909). See below. |
 
 `internal` judges a service that is on by where its port listens:
 
@@ -446,6 +446,10 @@ does not see its host's port mapping. A global IPv6 address counts as the local 
 inbound IPv6 by default). A service on both lists follows `internal`. It needs BorderCheck v0.5.32 or later; the
 portal leaves the field out for older clients, so keep the service in `allow` too until every machine has updated,
 or older clients report it as a failure.
+
+The built-in list is not added to a policy that has a `remote-access` section: such a policy was written with
+every service outside `allow` a failure, and stays that way until it names its own `internal`.
+[`policies.example.json`](../policies.example.json) and the portal's sample policy carry the list.
 
 macOS: Remote Login (SSH), Screen Sharing, Remote Management, Remote Application Scripting, Guest User. Linux:
 SSH server, xrdp / GNOME Remote Desktop, VNC servers, LightDM guest session. Windows: Remote Desktop, WinRM,

@@ -26,7 +26,7 @@ func TestLoadMergesOverDefault(t *testing.T) {
 	if p.Name != "Sample" || c.Listeners.OnProblem != "fail" || c.Docker.IsEnabled() || !c.TailscaleJudged() {
 		t.Errorf("got %+v", p)
 	}
-	if c.Secrets.WalkDepth != 5 || !*c.Firewall.RequireStealth || len(c.Listeners.Allow) != 1 {
+	if c.Secrets.WalkDepth != 5 || !*c.Firewall.RequireStealth || len(c.Listeners.Allow) != 5 {
 		t.Errorf("defaults lost: %+v", c)
 	}
 }

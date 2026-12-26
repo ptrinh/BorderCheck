@@ -28,7 +28,13 @@
     "disk-encryption": {},
     "listeners": {
       "on_problem": "warn",
-      "allow": [{ "process": "rapportd" }]
+      "allow": [
+        { "process": "rapportd" },
+        { "process": "ControlCenter", "port": "5000" },
+        { "process": "ControlCenter", "port": "7000" },
+        { "process": "sharingd", "port": "8770" },
+        { "process": "DropboxFileProvider", "port": "17500" }
+      ]
     },
     "mesh-vpn": { "allow": [] },
     "docker": { "allow_containers": [], "allow_mounts": [] },
@@ -65,7 +71,7 @@
       "max_browser_age_days": 60
     },
     "screen-lock": { "require_password": true, "max_lock_minutes": 10 },
-    "remote-access": { "allow": ["guest"], "third_party": true },
+    "remote-access": { "allow": ["guest"], "third_party": true, "internal": ["rdp", "ssh", "screen-sharing", "remote-management", "vnc"] },
     "admin-rights": { "allow_admin": true },
     "os-protections": { "sip": true, "gatekeeper": true, "antivirus": true, "smartscreen": true, "secure_boot": true, "lsm": true },
     "sharing": { "allow": [] },
