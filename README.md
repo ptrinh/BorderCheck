@@ -128,6 +128,8 @@ A policy only needs what it changes:
   pinned at install: whoever controls the policy cannot push a binary.
 - Reports are self-reported: they tell you who needs help, not proof of compliance.
 
+The publisher receives nothing: [privacy policy](PRIVACY.md).
+
 ## FAQ
 
 **Does BorderCheck have a GUI?**

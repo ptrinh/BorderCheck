@@ -1,0 +1,91 @@
+# BorderCheck for Windows as an MSI (packaging/windows/bordercheck.wxs), for the Microsoft Store.
+#
+# Run by hand after `scripts/windows/sign.sh exe vX.Y.Z` and after its two exes are on dl.trinh.uk:
+#   gh workflow run windows-msi -f tag=v0.5.33 -f sha_x64=… -f sha_arm64=…
+# Builds one MSI per architecture, then installs, runs and uninstalls it. The MSIs come out UNSIGNED, as artifacts:
+# `scripts/windows/sign.sh msi vX.Y.Z RUN_ID` signs them. No credential is used here.
+name: windows-msi
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release tag, e.g. v0.5.33", required: true }
+      sha_x64: { description: "SHA-256 of the signed x64 exe", required: true }
+      sha_arm64: { description: "SHA-256 of the signed arm64 exe", required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, arch: x64 }
+          - { runner: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TAG: ${{ inputs.tag }}
+      ARCH: ${{ matrix.arch }}
+      WANT: ${{ matrix.arch == 'x64' && inputs.sha_x64 || inputs.sha_arm64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The signed exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "tag must look like v1.2.3: $env:TAG" }
+          $version = $Matches[1]
+          "VERSION=$version" | Out-File -Append $env:GITHUB_ENV
+          New-Item -ItemType Directory payload | Out-Null
+          Copy-Item LICENSE payload/LICENSE
+          Invoke-WebRequest "https://dl.trinh.uk/bordercheck/$env:TAG/bordercheck-$version-windows-$env:ARCH.exe" -OutFile payload/bordercheck.exe
+          $got = (Get-FileHash payload/bordercheck.exe -Algorithm SHA256).Hash
+          if ($got -ne $env:WANT) { throw "the exe is $got, not $env:WANT" }
+          $sig = Get-AuthenticodeSignature payload/bordercheck.exe
+          if ($sig.Status -ne 'Valid') { throw "not validly signed: $($sig.Status) $($sig.StatusMessage)" }
+          "signed by: $($sig.SignerCertificate.Subject)"
+          $out = & ./payload/bordercheck.exe -version
+          if ($out -notmatch [regex]::Escape($env:TAG)) { throw "the exe says '$out', not $env:TAG" }
+
+      - name: Build the MSI (WiX 5)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install --global wix --version 5.0.2
+          $msi = "bordercheck-$env:VERSION-windows-$env:ARCH.msi"
+          wix build packaging/windows/bordercheck.wxs -arch $env:ARCH -d "Version=$env:VERSION" -d "SourceDir=payload" -o $msi
+          if ($LASTEXITCODE) { throw "wix build failed" }
+          "MSI=$msi" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Install, run, uninstall as a standard user (silently, as the Store does)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = 'C:\msitest'
+          New-Item -ItemType Directory $t | Out-Null
+          Copy-Item $env:MSI, packaging/windows/test-msi.ps1 $t
+          # Windows Server lets only administrators install; Windows 10 and 11 do not have that limit. Set it as there.
+          $pol = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
+          New-Item $pol -Force | Out-Null
+          Set-ItemProperty $pol DisableMSI 0 -Type DWord
+          $pw = ConvertTo-SecureString ('aA1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          New-LocalUser msitest -Password $pw | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member msitest
+          icacls $t /grant 'msitest:(OI)(CI)M' | Out-Null
+          $cred = New-Object PSCredential "$env:COMPUTERNAME\msitest", $pw
+          $cmd = "& $t\test-msi.ps1 -Msi $t\$env:MSI -Version $env:VERSION *> $t\out.txt"
+          $p = Start-Process powershell -Credential $cred -LoadUserProfile -WorkingDirectory $t -PassThru `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd
+          if (-not $p.WaitForExit(180000)) { Get-Content $t\out.txt; throw 'timed out' }
+          Get-Content $t\out.txt
+          if ((Get-Content $t\out.txt -Tail 1) -ne 'OK') { throw 'the MSI test failed' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bordercheck-msi-${{ matrix.arch }}
+          path: ${{ env.MSI }}
+          if-no-files-found: error

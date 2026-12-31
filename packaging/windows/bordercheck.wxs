@@ -1,0 +1,53 @@
+<!--
+  BorderCheck for Windows as an MSI (WiX 5), for the Microsoft Store. Built by .github/workflows/windows-msi.yml from
+  the release's exe (Authenticode-signed copy), then signed by scripts/windows/sign.sh.
+
+  - Per user, no administrator rights: %LOCALAPPDATA%\Programs\BorderCheck. NOT %LOCALAPPDATA%\bordercheck, which
+    `bordercheck install` owns (the copy that reports to an organisation and updates itself).
+  - Not on PATH: `bordercheck install` puts its own, self-updating copy there, and this one must not hide it.
+  - The Start menu shortcut checks this computer and leaves a Command Prompt open in the folder, so `bordercheck fix`
+    or `bordercheck install <link>` can be typed there. Its name differs from "BorderCheck", the shortcut that
+    `bordercheck install` makes for the report page.
+  - Installing sets up no service and sends nothing. Uninstalling removes only what the MSI installed;
+    `bordercheck uninstall` removes the reporting copy.
+  - The UpgradeCode never changes.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="BorderCheck" Manufacturer="Phil Trinh" Version="$(Version)" Scope="perUser"
+           UpgradeCode="6E55A4E6-8FF1-4CA5-A6C3-2AB17B366DBF" Compressed="yes" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of BorderCheck is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ptrinh/BorderCheck" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/ptrinh/BorderCheck/releases" />
+    <Property Id="ARPCOMMENTS" Value="Finds the open doors on your work laptop" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="BorderCheck">
+          <Component Id="Files" Guid="A0D51C05-0D89-47A0-84F4-5B13627A4717">
+            <File Id="BordercheckExe" Source="$(SourceDir)\bordercheck.exe" />
+            <File Id="License" Source="$(SourceDir)\LICENSE" Name="LICENSE.txt" />
+            <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\BorderCheck\Installer" Name="Files" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="A15D88C4-ACCA-454A-8AFC-DE59BAEEFEB8">
+        <Shortcut Id="StartMenuShortcut" Name="BorderCheck - check this computer"
+                  Description="Finds the open doors on this computer and says how to close them"
+                  Target="[%ComSpec]" Arguments="/k bordercheck.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\BorderCheck\Installer" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <ComponentRef Id="Files" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>
